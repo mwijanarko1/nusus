@@ -1,115 +1,99 @@
 ---
-last_mapped: 2026-07-31T00:00:00Z
+release_target: "nusus 0.8.1 / nusus-mcp 0.3.1"
 ---
 
-# Codebase Map
+# Codebase map
 
-## System Overview
+## Overview
 
-Nusus is a repository with two independently installed npm packages and three public surfaces:
+Two independently installed npm packages expose one retrieval core:
 
-1. **SDK** — `nusus` and `nusus/turath` TypeScript exports for Turath retrieval.
-2. **Agent CLI** — `nusus` bin → `scripts/search.mjs`, JSONL-first wrappers over the SDK.
-3. **Local MCP server** — `nusus-mcp` bin → `mcp/dist/index.js`, five stdio tools backed by the SDK.
+1. `nusus` and `nusus/turath`: SDK errors, models and Turath client.
+2. `nusus` binary: `scripts/search.mjs`, JSONL-first CLI backed by the SDK.
+3. `nusus-mcp` binary: `mcp/dist/index.js`, twelve read-only stdio tools. The repository also contains an HTTP handler and Worker, but Nusus does not provide a hosted MCP endpoint.
 
-All three stay retrieval-only: no madhhab ranking, fatwa logic, hadith grading, or embedded AI.
+All interfaces retrieve and cite sources. They do not rank madhhabs, issue fatwas, grade hadith or embed an AI model. Shamela alternate URLs are reader links, not a second provider. See the [interface comparison](../README.md#which-interface-do-i-need) for setup and trade-offs.
 
 ```text
-application ──────────────────────────────┐
-                                         ▼
-agent / shell ──► scripts/search.mjs ──► dist/  ◄── tsc build of src/
-                                         ▲
-MCP client ─stdio─► mcp/dist/index.js ───┘
-                        ▲
-                        └── tsc build of mcp/src/
+Application / CLI / MCP tools
+             |
+             v
+    src/turath/client.ts
+      |              |
+      v              v
+ offline catalog   src/transport.ts
+                         |
+                         v
+                  src/scheduler.ts
+                         |
+                         v
+                  api.turath.io
 
-src/turath/client.ts     live HTTP: search, retrieve, page, book, author
-src/turath/catalog.ts    offline findBooks / findAuthors / categories
-src/turath/normalize.ts  raw Turath → public models (toc, volumes, …)
-src/turath/citations.ts  citation / locator / URL
-src/turath/excerpt.ts    match-centered bounded excerpts
-src/transport.ts         fetch, timeout, status → NususError
+MCP stdio --> mcp/src/index.ts --> mcp/src/server.ts --> SDK
+MCP HTTP  --> worker/src/index.ts --> mcp/src/http.ts --> same factory
 ```
 
-## Directory Guide
+## Files
 
 | Path | Role |
 | --- | --- |
-| `package.json` | Root `nusus` package, SDK exports, and CLI bin |
-| `src/index.ts` | Root package exports: errors + public model types |
-| `src/models.ts` | Shared domain types (`Book`, `Passage`, `BookTocEntry`, …) |
-| `src/errors.ts` | `NususError` + codes |
-| `src/transport.ts` | HTTP transport used by the Turath client |
-| `src/turath/client.ts` | Public `createTurathClient()` API |
-| `src/turath/catalog.ts` | Offline catalog queries + metadata |
+| `package.json` | SDK exports, CLI bin, npm files allowlist and package scripts |
+| `src/index.ts` | Root exports: errors and public model types |
+| `src/models.ts` | Book, author, passage, location and provenance contracts |
+| `src/errors.ts` | `NususError`, codes, status, URL and optional `retryAfter` seconds |
+| `src/transport.ts` | Fetch, per-attempt timeout, JSON/error parsing and retry policy |
+| `src/scheduler.ts` | Client-local concurrency, pacing, shared cooldown and probe queue |
+| `src/turath/client.ts` | Public retrieval API, search variants, contexts and page deduplication |
+| `src/turath/decode.ts` | Endpoint response validation and encoded metadata parsing |
+| `src/turath/normalize.ts` | Public models, plain text and TOC normalization |
+| `src/turath/citations.ts` | Citations, locators, primary Turath and alternate Shamela links |
+| `src/turath/excerpt.ts` | Bounded match-centered excerpts |
+| `src/turath/catalog.ts` | Offline book/author/category discovery |
 | `src/turath/catalog-data.ts` | Bundled book/category snapshot |
-| `src/turath/catalog-authors.ts` | Official `GET /author` name map |
-| `src/turath/normalize.ts` | Response normalization (incl. TOC/volumes) |
-| `src/turath/citations.ts` | Citations, locators, source URLs |
-| `src/turath/excerpt.ts` | Match-window excerpt engine |
-| `src/turath/index.ts` | `nusus/turath` entry |
-| `scripts/search.mjs` | **Agent CLI** (`package.json` `bin.nusus`) |
-| `scripts/refresh-catalog.mjs` | Official-only catalog refresh tooling |
-| `tests/cli.test.ts` | CLI contract tests (builds `dist/` if missing) |
-| `tests/client.test.ts` | SDK client + retrieve/provenance |
-| `tests/catalog.test.ts` | Offline catalog behavior |
-| `tests/fixtures/` | Recorded Turath JSON fixtures |
-| `mcp/package.json` | Separate `nusus-mcp` package metadata and bin |
-| `mcp/src/index.ts` | MCP stdio server, tool schemas, and SDK dispatch |
-| `mcp/tests/server.test.ts` | MCP handshake, tool listing, and error contract tests |
-| `mcp/README.md` | MCP install, Claude Desktop, tools, and development |
-| `docs/endpoints.md` | Checked upstream Turath endpoints |
-| `docs/turath-research-SKILL.md` | Agent skill instructions (CLI + SDK + MCP alternative) |
-| `docs/plan.md` | Original product plan (historical, with shipped-state notes) |
-| `docs/chat-log.md` | Early design chat export (historical) |
-| `README.md` | Install, SDK, CLI, MCP, limitations, and development |
+| `src/turath/catalog-authors.ts` | Names verified through official `GET /author` |
+| `src/turath/index.ts` | `nusus/turath` public entry |
+| `scripts/search.mjs` | CLI parsing, request-policy flags, JSONL/text output and errors |
+| `scripts/refresh-catalog.mjs` | Official-only, resumable catalog tooling |
+| `tests/rate-limit.e2e.test.ts` | CLI E2E and public SDK HTTP concurrency/cancellation regressions |
+| `tests/package.e2e.test.ts` | Actual tarball install and Node CLI/MCP smoke checks |
+| `tests/cli.test.ts` | CLI behavior and output contracts |
+| `tests/client.test.ts` | Existing SDK, context and provenance checks |
+| `tests/fixtures/` | Recorded Turath responses |
+| `mcp/package.json` | Independent MCP package, version and SDK dependency |
+| `mcp/src/index.ts` | Stdio transport entry |
+| `mcp/src/server.ts` | Twelve-tool schemas, SDK dispatch and server version |
+| `mcp/src/http.ts` | Web-standard streamable HTTP handler |
+| `mcp/tests/server.test.ts` | Packed local SDK setup, legacy/modern stdio and HTTP checks |
+| `worker/` | HTTP MCP entry, rate limiter and policy pages for a future deployment |
+| `plugins/nusus/` | Draft plugin manifest, connection, icon and MCP-only skill; requires a deployment |
+| `scripts/package-plugin.mjs` | Builds a clean zip in `.cache/plugin/` |
+| `docs/turath-research-SKILL.md` | Reusable CLI/SDK/MCP skill, also shipped in the SDK tarball |
+| `docs/endpoints.md` | Historical checked upstream API and current failure handling |
+| `docs/releases.md` | Coordinated package verification and publication gates |
+| `docs/shamela.md` | Official MCP fallback feasibility, not implemented support |
+| `docs/plan.md` | Historical design; not a current API reference |
+| `docs/openai-plugin-submission.md` | Plugin review cases and separate upload checklist |
 
-## Key Workflows
+## Request and error contracts
 
-### Agent research loop (CLI)
+The client coordinates search, retrieval and reading. Every live request passes through transport and one scheduler. Defaults: six active requests, no start interval, zero retries, 1000ms fallback retry delay and 30000ms maximum accepted cooldown. Timeout defaults to 10000ms in the SDK and 15000ms in the CLI; it applies per attempt after queue admission. An operation-level `AbortSignal` bounds queue and retry time.
 
-1. `find-books` / `find-authors` / `list-categories` / `catalog` — offline discovery, lock IDs.
-2. `search` or `retrieve` — live full-text with optional single-ID filters.
-3. `get-page` / `get-context` / `get-book` / `get-author` — deepen a hit.
+HTTP 429 and HTTP 200 `rate_limit_exceeded` envelopes become `RATE_LIMITED`. Only that code is retryable. A penalty above the wait cap fails without retrying early. One probe runs after a shared cooldown before normal concurrency resumes. The scheduler is not a cross-process or IP-wide quota manager.
 
-Contracts:
+CLI stdout is JSONL or text; stderr is one JSON error. Exit codes are 0 success, 1 usage, 2 not found and 3 transport/internal. Offline metadata uses `returned`; live search/retrieval uses `totalMatches`.
 
-- stdout = data (JSONL default; `--format text` optional)
-- stderr = one JSON error object
-- exits: `0` ok, `1` usage, `2` not found, `3` transport/internal
-- offline meta uses `returned`; live search/retrieve meta uses `totalMatches`
+MCP tools are `find_books`, `find_authors`, `list_categories`, `catalog_info`, `search`, `retrieve`, `get_page`, `get_pages`, `get_context`, `get_book`, `find_toc` and `get_author`. Results contain JSON text with upstream `raw` omitted. Errors preserve `code` and `message` with `isError`, but do not currently expose `retryAfter`. Tool arguments do not accept SDK/CLI retry settings.
 
-### MCP research
+## Build, verification and release
 
-An MCP client starts `nusus-mcp` and communicates over stdio. The SDK v2 `serveStdio` entry serves both legacy clients and protocol `2026-07-28` clients from the same low-level server factory. The server imports `nusus` / `nusus/turath` directly and exposes `find_books`, `find_authors`, `retrieve`, `get_context`, and `get_book`. Tool results are JSON text; `NususError` codes are preserved in error results.
+- Root and `mcp/` are independent packages. Both build through `prepack`.
+- SDK allowlist: built `dist`, CLI script, reusable skill, changelog, README and license. No private task logs, Worker, plugin submission material or tests ship.
+- MCP allowlist: built `dist`, README and license. It depends on `nusus ^0.8.0` for this release.
+- Root package E2E installs both tarballs in an isolated consumer, exercises Node exports/CLI, handshakes with packed MCP and checks the rate-limit fix through a real local HTTP upstream.
+- MCP E2E packs and locally installs the root SDK before building. It does not require publishing first or disabling Bun's release-age gate.
+- Root and MCP suites/typechecks run sequentially in a worktree. See [the release guide](releases.md) for exact commands and dependency order.
+- npm publication, hosted deployment and plugin upload are separate explicit approval gates. Publishing an SDK does not update a deployed Worker.
 
-### SDK retrieval
+## Limits
 
-`createTurathClient()` → `findBooks` / `search` / `retrieve` / `getContext` / `getBook` …
-
-The CLI and MCP server use the same retrieval rules; citations and locators come from `citations.ts`.
-
-### Build / test / package
-
-- Root and `mcp/` are independent packages: run `bun install` in each directory. During a version bump, publish root `nusus` before installing or publishing `nusus-mcp`, whose dependency resolves from npm.
-- `bun run build` → root `dist/`; `(cd mcp && bun run build)` → `mcp/dist/`.
-- `bun test` runs the root suite; `(cd mcp && bun run test)` builds and runs the MCP suite.
-- Both packages run their own build in `prepack`.
-- Root package `files`: `dist`, `scripts/search.mjs`, `README.md`, `LICENSE`; it does not publish `mcp/`.
-- MCP package `files`: `dist`, `README.md`, `LICENSE`.
-- Publish explicitly in dependency order: root `nusus` first, then `mcp/`.
-- CLI tests call `ensureDist()` so clean checkouts work before a manual build; CI builds before tests.
-
-### Catalog refresh
-
-- Authors: official `GET /author` only, resumable via `scripts/refresh-catalog.mjs authors`.
-- Books: fail-closed without a verified bulk listing endpoint.
-
-## Known Risks
-
-- Offline book discovery is snapshot-bound (March 2026, 8,124 books); upstream additions may be missing until refresh.
-- Turath has no verified bulk book-list endpoint; do not scrape or import third-party catalogs.
-- Live search filters accept **one ID per filter type** (upstream limit); offline `find-books` allows repeated author/category filters.
-- `page-id` is internal Turath page, not printed page.
-- Browser/CORS support is not claimed.
-- CLI and MCP bins depend on built output; build (or rely on test/prepack auto-build) before packaging.
+The catalog is a March 2026 snapshot. Author-name hydration can be partial. Bulk book refresh fails closed without a verified official listing API. Live search accepts one ID per filter; internal and printed page numbers are different. Browser/CORS support is not claimed. No automatic Shamela fallback is implemented.

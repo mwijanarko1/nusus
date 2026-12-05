@@ -1,10 +1,14 @@
-# Nusus — Plan
+# Nusus plan
+
+This is the original design record, not the current API reference. Proposed APIs and phases below can differ from the implementation. Use [README.md](../README.md), [the codebase map](CODEBASE_MAP.md), and [the release guide](releases.md) for current behavior.
+
+Release status (npm publication verified on 2026-11-01): `nusus 0.8.0` adds client-local scheduling, cooldowns, opt-in bounded retries and strict upstream error envelopes. `nusus-mcp 0.3.0` exposes twelve read-only tools over local stdio. The HTTP handler and Worker are not a hosted service. The [Shamela investigation](shamela.md) verified its official keyless MCP, but no second provider or automatic fallback is implemented.
 
 ## 1. Vision
 
 Build a dependable TypeScript SDK, **agent CLI, and local MCP server** that give AI agents and applications sourced context from classical Islamic and Arabic heritage texts.
 
-The primary consumer is an agent (tool call, MCP server, RAG pipeline) that needs citable passages within a bounded token budget. Human-facing research apps are supported by the same API. The JSONL-first `nusus` CLI (`scripts/search.mjs`) has shipped alongside the SDK since `0.4.0`; the separate `nusus-mcp` package now provides a local stdio MCP surface — see `README.md` and `docs/CODEBASE_MAP.md`.
+The primary consumer is an agent (tool call, MCP server, RAG pipeline) that needs citable passages within a bounded token budget. Human-facing research apps use the same API. The JSONL-first `nusus` CLI (`scripts/search.mjs`) has shipped alongside the SDK since `0.4.0`; the separate `nusus-mcp` package provides local stdio connections.
 
 The first release will target Turath. Shamela support may be added later through a separate provider because Turath and Shamela have different APIs, identifiers, metadata, and search behavior.
 
@@ -110,7 +114,7 @@ Rules:
 - no metadata is invented; missing fields stay absent;
 - source text is never rewritten — normalization applies to the query only.
 
-The MCP server ships as the separate `nusus-mcp` package. It is a thin, stdio-only consumer of the SDK and exposes five tools: `find_books`, `find_authors`, `retrieve`, `get_context`, and `get_book`.
+The MCP server ships as the separate `nusus-mcp` package. Its original five-tool design has expanded to twelve tools over local stdio in version 0.3.0. See [mcp/README.md](../mcp/README.md) for the current tool names and arguments.
 
 ## 6. Architecture
 
@@ -231,7 +235,7 @@ Responsibilities:
 - typed HTTP errors;
 - optional custom `fetch` for testing and alternate runtimes.
 
-Retries should be limited to safe GET requests and transient responses such as 429 and selected 5xx statuses. They should respect `Retry-After` and remain disabled or conservative by default.
+The original retry proposal included selected 5xx statuses. The implemented 0.8.0 contract retries only `RATE_LIMITED`, keeps retries disabled by default, honors `Retry-After`, and shares concurrency/pacing/cooldowns across one client. Other HTTP failures are not automatically retried.
 
 #### Citation formatter
 
@@ -333,7 +337,9 @@ Shamela documents richer search behavior, but those features must not be present
 
 ## 9. Reliability and testing
 
-### Unit tests
+### Original test proposal
+
+The fixture-level list below records the initial design, not permission to add new unit suites. Current coverage additions use E2E tests, with justified integration tests for SDK cancellation and concurrent HTTP calls. Existing unit tests remain supporting checks. Release verification installs actual npm tarballs in an isolated Node consumer.
 
 Use saved fixtures for:
 
@@ -453,7 +459,7 @@ Turath and Shamela must remain distinct providers:
 - expose provider-specific search options separately;
 - use explicit cross-provider mappings with provenance and confidence if mappings are later added.
 
-Possible future API:
+Historical possible API, not an implemented export. The newer official MCP endpoint is keyless; this example does not establish current authentication requirements:
 
 ```ts
 import { createShamelaClient } from "nusus/shamela";

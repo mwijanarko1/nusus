@@ -4,31 +4,85 @@ Notable changes to this repository are recorded here. The `nusus` SDK/CLI and
 `nusus-mcp` server are independently versioned; each entry names the affected
 package.
 
-Dates below are the dates on which the corresponding versions were recorded in
-git, not independently verified npm publication dates. The repository has one
-tag, `v0.2.0`; later version evidence comes from package manifests and commit
-messages.
+Entries summarize Git commits and release artifacts. Dated npm releases use the
+[nusus](https://registry.npmjs.org/nusus) and
+[nusus-mcp](https://registry.npmjs.org/nusus-mcp) registry publication dates (UTC).
+Entries without a verified npm release are marked as repository history.
 
 ## Unreleased
+
+### nusus 0.8.1
+
+- Document the trade-offs between local MCP, CLI, and SDK use, and include the
+  research skill and changelog in the package.
+- Tell agents to check npm during setup or troubleshooting, show both versions
+  when an update is available, and ask before updating.
+- Tell agents to start with short Arabic passages, expand when more evidence
+  is needed, and check citations for each material claim or scholarly view.
+
+### nusus-mcp 0.3.1
+
+- Document local stdio setup and update checks. Nusus does not provide a
+  hosted MCP endpoint.
+- Require the MCP server SDK at `^2.3.1` and keep the client SDK test-only.
+
+### Nusus plugin 0.2.0
+
+- Prepare `mcp.json` and the `turath-research` skill for a future MCP
+  deployment. The plugin draft is not available to connect.
+- Add privacy, terms, and website URLs and a PNG icon for directory submission.
+- Add `bun run plugin:package` to build the upload zip with files at its root.
+
+## nusus 0.8.0 - 2026-11-01
+
+- Add client-local concurrency limits, request-start pacing, shared cooldowns,
+  and opt-in bounded retries for `RATE_LIMITED`. Default behavior remains no retry.
+- Respect `Retry-After` seconds and HTTP dates without retrying early. Cancel
+  queued requests and waits when the caller aborts.
+- Add CLI flags `--retry`, `--retry-delay`, `--max-retry-delay`, `--concurrency`,
+  and `--min-request-interval`, plus readable cooldown hints in JSON diagnostics.
+- Reject successful HTTP responses containing upstream errors instead of
+  returning false zero-match results. Fix failed-batch cancellation and classify
+  timeouts during JSON-body reading as `ABORTED`.
+- Include the reusable research skill and changelog in the npm package. Update
+  SDK, CLI, MCP and plugin documentation for the release.
+
+## nusus-mcp 0.3.0 - 2026-11-01
+
+- Add `search`, `get_page`, `get_pages`, `list_categories`, `catalog_info`,
+  `find_toc`, and `get_author` tools so the MCP server matches the CLI.
+- Bound tool arguments to the CLI's limits and mark every tool read-only.
+- Include a streamable HTTP handler. The npm command runs over local stdio;
+  npm publication does not deploy the Worker.
+- Require `nusus ^0.8.0` so MCP tools use the corrected rate-limit handling and
+  shared request scheduler. Both registry artifacts match the tested tarballs.
+
+## Repository history: October 2026
+
+- Update the MCP TypeScript SDK dependencies to address audit findings in Git
+  (`69a0130`). This dependency bump is not in the published `nusus-mcp 0.3.0`
+  manifest.
+- Add a local, CLI-backed Nusus plugin draft with a manifest, icon, research
+  skill, and local marketplace entry (`7f8a6e9`, plugin `0.1.0`).
 
 ## nusus 0.7.2 - 2026-09-05
 
 ### Added
 
-- Add package and authentication dry-run scripts for release checks.
+- Add package and authentication checks for release preparation (`c8641fb`).
 
 ### Fixed
 
 - Deduplicate page-fetch promises within each retrieval so overlapping contexts
   fetch each unique book page once while preserving passage content, segments,
-  and citations.
+  and citations (`20cddbc`).
 
 ## nusus-mcp 0.2.2 - 2026-09-05
 
 ### Changed
 
-- Depend on `nusus ^0.7.2` so MCP retrievals inherit page-fetch
-  deduplication, and synchronize the advertised server version.
+- Depend on `nusus ^0.7.2` so MCP retrievals inherit page-fetch deduplication
+  (`c8641fb`).
 
 ## nusus 0.7.1 - 2026-08-29
 
@@ -47,7 +101,7 @@ messages.
 
 - Depend on `nusus ^0.7.1` and tighten MCP argument and response typing.
 
-## nusus 0.7.0 - 2026-08-09
+## nusus 0.7.0 - 2026-08-08
 
 ### Added
 
@@ -56,7 +110,7 @@ messages.
 - Export `getShamelaUrl` and include alternate links in CLI JSONL and text
   output.
 
-## nusus-mcp 0.2.0 - 2026-08-09
+## nusus-mcp 0.2.0 - 2026-08-08
 
 ### Added
 
@@ -80,11 +134,12 @@ messages.
 
 - Ship the CLI entry script with executable permissions (`986be00`).
 
-## nusus-mcp 0.1.2 - 2026-08-08
+## Repository history: nusus-mcp 0.1.2
 
 ### Changed
 
-- Update the runtime dependency to `nusus ^0.6.2` (`bd867d3`).
+- Update the runtime dependency to `nusus ^0.6.2` (`bd867d3`, 2026-08-08).
+  This version appears in Git but is not listed in the npm registry.
 
 ## nusus 0.6.1 - 2026-08-02
 
@@ -115,6 +170,8 @@ messages.
 ### Changed
 
 - Document and package the SDK, CLI, and MCP server as separate interfaces.
+- Add OS-specific Node installation guidance and paste-ready agent setup
+  instructions (`ba8e25f`, `df10ebf`).
 - Separate the MCP package from the root workspace so root CI does not try to
   resolve an unpublished SDK dependency; document independent MCP installation
   and testing (`5378b9f`, `c6c6e93`).
@@ -127,23 +184,18 @@ messages.
   `retrieve`, `get_context`, and `get_book` tools, backed by `nusus ^0.6.0`
   (`5378b9f`).
 
-## Changes with no supported release mapping
+## nusus 0.5.0 - 2026-07-27
 
-Commit `5378b9f` says that **nusus 0.5.0** had already been published, but no
-commit or tag in this repository records a `0.5.0` manifest. The following
-changes occurred after the `0.4.1` manifest commit and before the `0.6.0`
-manifest commit, so they are intentionally not assigned to a release here:
+The npm registry records `4ab48cc` as the source commit for this version.
 
 ### Added
 
-- **nusus:** Add bounded `get-pages` and substring `find-toc` CLI commands for
+- Add bounded `get-pages` and substring `find-toc` CLI commands for
   table-of-contents navigation (`e371662`).
-- **repository docs:** Add OS-specific Node installation guidance and
-  paste-ready agent setup instructions (`ba8e25f`, `df10ebf`).
 
 ### Changed
 
-- **nusus:** Fetch multi-page context in parallel and avoid a redundant center
+- Fetch multi-page context in parallel and avoid a redundant center
   page request (`4ab48cc`).
 
 ## nusus 0.4.1 - 2026-07-21

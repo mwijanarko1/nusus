@@ -1,23 +1,53 @@
 # Nusus
 
-TypeScript SDK, **agent CLI, and local MCP server** for searching and citing classical Islamic and Arabic texts through [Turath](https://app.turath.io/), a Shamela-style digital library. Use Nusus to retrieve source text, metadata, citations, locators, and direct links from Arabic heritage books for research tools and AI agents. The `nusus` binary ships with the SDK; the optional MCP server ships as [`nusus-mcp`](https://www.npmjs.com/package/nusus-mcp).
+Nusus searches and cites classical Islamic and Arabic texts from [Turath](https://app.turath.io/). The `nusus` package provides the CLI and TypeScript SDK. [`nusus-mcp`](https://www.npmjs.com/package/nusus-mcp) lets compatible agents call the research tools directly.
 
-**Links:** [npm](https://www.npmjs.com/package/nusus) · [GitHub](https://github.com/mwijanarko1/nusus)
+**Links:** [npm](https://www.npmjs.com/package/nusus) · [GitHub](https://github.com/mwijanarko1/nusus) · [Changelog](https://github.com/mwijanarko1/nusus/blob/main/CHANGELOG.md)
+
+The request-policy options below require `nusus 0.8.0` or newer. The twelve-tool MCP interface requires `nusus-mcp 0.3.0` or newer. Check the installed version or the connected tool list. See the [coordinated release guide](https://github.com/mwijanarko1/nusus/blob/main/docs/releases.md) for preparation and publication gates.
 
 ## Which interface do I need?
 
-All three wrap the same retrieval core and return the same citations. Pick by how you (or your agent) work:
+MCP, CLI, and SDK use the same retrieval core and return Turath citations.
 
-| You are… | Use | Setup |
+| Interface | Where it helps | Trade-offs |
 | --- | --- | --- |
-| Chatting in an MCP app (Claude Desktop, Cursor, …) | **MCP server** (`nusus-mcp`) | Paste a 6-line config → [Local MCP server](#local-mcp-server) |
-| Using a coding agent with a terminal (pi, Claude Code, Codex, …) | **CLI** (`nusus`) | `npm install -g nusus` → [Set up an AI agent](#set-up-an-ai-agent) |
-| In a terminal yourself | **CLI** (`nusus`) | `npm install -g nusus` → [Quick start](#quick-start-humans-or-ai-agents) |
-| Writing TypeScript/JavaScript code | **SDK** (`nusus`) | `npm install nusus` → [SDK](#sdk) |
+| [Local MCP](#local-mcp-server) (`nusus-mcp`) | A compatible agent discovers the tools and their arguments. It can reuse the server across calls without launching a CLI command each time. | Needs Node.js 20+ and client configuration. Tool calls do not accept retry or concurrency settings. |
+| [CLI](#agent-cli) (`nusus`) | Terminal lookups, shell-enabled agents, and repeatable scripts. JSONL or readable text, exit codes, and request-policy flags. No MCP setup. | Needs Node.js 20+ and shell access. Separate invocations start new processes and do not share local queue or cooldown state. |
+| [SDK](#sdk) (`nusus`) | TypeScript or JavaScript applications that need typed results and direct control over requests, retries, and cancellation. | Requires integration code. Does not register agent tools or provide a shell interface by itself. |
+
+## Set up an AI agent
+
+For MCP, connect over [local stdio](#local-mcp-server). Nusus does not provide a hosted MCP endpoint, so clients that only support remote MCP cannot connect directly. See the [MCP setup guide](https://github.com/mwijanarko1/nusus/tree/main/mcp#connect-nusus) for client examples. For shell-driven research, see the [CLI commands](#agent-cli).
+
+Once connected, ask your research question in plain language. For example:
+
+> Can a buyer or seller back out after agreeing to a sale? Quote the Arabic, cite your sources, and tell me what you could not support.
+
+You do not need to supply Arabic. The agent chooses an Arabic query from likely source wording or legal terms. For this question, it might call `retrieve` with:
+
+```json
+{"query":"البيعان بالخيار ما لم يتفرقا","maxPassages":3,"maxCharsPerPassage":2000}
+```
+
+A few short passages are a starting point, not a requirement. The agent checks the returned text, then expands only for missing evidence or clipped context. It can use `find_books` or `find_authors` when a particular book or author needs resolving. Each material claim or scholarly view needs direct support from the cited text. The agent should flag gaps.
+
+A separate skill file is optional. For reusable research instructions covering both MCP and CLI, copy [`docs/turath-research-SKILL.md`](https://github.com/mwijanarko1/nusus/blob/main/docs/turath-research-SKILL.md) to a `turath-research/SKILL.md` directory supported by your agent. The file also ships at `node_modules/nusus/docs/turath-research-SKILL.md` in a local npm installation.
+
+## Check for updates
+
+At setup or if a documented command, flag, or tool is missing, agents should check the relevant package on npm and compare it with the installed or running version. If a newer version is available, they should report both versions and ask before updating. You can also check manually:
+
+```bash
+npm view nusus version      # CLI and SDK
+npm view nusus-mcp version  # Local MCP
+```
+
+These commands show the published npm versions without installing anything. Compare with `nusus --version` for the CLI, `npm ls nusus` in the SDK project, or the server version shown by your MCP client if available. After updating MCP, restart or reconnect the client and check its tool list. If you copied the skill into your agent's skill directory, refresh that copy separately.
 
 ## Quick start (humans or AI agents)
 
-Needs **Node.js 20+** (ships with `npm`). If you already have that:
+The CLI needs **Node.js 20+** (ships with `npm`):
 
 ```bash
 npm install -g nusus   # or: npx nusus …
@@ -41,42 +71,6 @@ You do **not** need Homebrew, Bun, Claude Desktop, or a local Shamela library. A
 node -v   # v20 or newer
 npm -v
 ```
-
-## Set up an AI agent
-
-Nusus works with AI agents three ways. Use whichever matches your agent — they expose the same tools and citations.
-
-### 1. Coding agents with a terminal (pi, Claude Code, Codex, Cursor agents, …)
-
-These agents can run shell commands, so the CLI needs zero configuration. Give your agent the npm or GitHub link and this prompt:
-
-```
-Set up Nusus for classical Islamic text research via Turath.
-
-Package: https://www.npmjs.com/package/nusus
-Repo: https://github.com/mwijanarko1/nusus
-
-1. If `node -v` is missing or older than v20, install Node.js from https://nodejs.org/en/download/current (Windows: .msi or `winget install OpenJS.NodeJS.LTS`; macOS: .pkg or `brew install node`; Linux: Node from that page or the distro package manager). Open a new shell after install.
-2. Install the CLI: `npm install -g nusus` (or use `npx nusus …` without a global install).
-3. Research with the CLI (prefer these tools):
-   - nusus find-books "<title>" / nusus find-authors "<name>"
-   - nusus retrieve "<query>" --max-passages 5 --max-chars 2000
-   - nusus search "<query>" --book-id <id> after resolving the book
-   - nusus get-page / get-context / get-book for a specific page or TOC
-4. Always cite book + page + URL from the output. page-id is Turath internal page, not printed page. Retrieval only — no fatwas.
-
-Topic: [YOUR QUESTION]
-```
-
-For a reusable version of these instructions, install [`docs/turath-research-SKILL.md`](docs/turath-research-SKILL.md) as an agent skill.
-
-### 2. MCP apps (Claude Desktop, Cursor, and other MCP clients)
-
-If your agent lives in an app that supports the [Model Context Protocol](https://modelcontextprotocol.io/), add the [`nusus-mcp`](https://www.npmjs.com/package/nusus-mcp) server instead — no terminal use by the agent, tools appear natively. Config and details: [Local MCP server](#local-mcp-server).
-
-### 3. Agents you are building in code
-
-Call the [SDK](#sdk) directly — `retrieve()` returns bounded, citation-carrying passages designed to drop into a prompt, and you can wire it up as a custom tool in any agent framework.
 
 ## SDK
 
@@ -117,11 +111,30 @@ for (const passage of context.passages) {
 }
 ```
 
+### Rate limits, retries, and request scheduling
+
+Each client owns one request scheduler. It covers every live call, including simultaneous `getPages`, `getContext`, `retrieve`, and direct calls. All limits are client-local and in memory. They are not shared across clients, processes, or IP addresses, and nothing guesses Turath's quota.
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `timeout` | `10000` | Per-attempt timeout in ms (`0` disables). Each retry gets a fresh timeout. Queue and retry waits do not count. |
+| `concurrency` | `6` | Maximum simultaneous requests per client (positive integer). |
+| `minRequestInterval` | `0` | Minimum ms between request starts per client. |
+| `maxRetries` | `0` | Retries after the first attempt. Only `RATE_LIMITED` retries. Default is no retry. |
+| `retryDelay` | `1000` | Base wait in ms, capped by `maxRetryDelay`. Without `Retry-After`, retries use capped exponential backoff. |
+| `maxRetryDelay` | `30000` | Longest wait in ms the client accepts. A longer penalty fails with the original `RATE_LIMITED` error instead of retrying early. |
+
+```ts
+const turath = createTurathClient({ maxRetries: 2, concurrency: 3, minRequestInterval: 250 });
+```
+
+`NususError.retryAfter` is a number of seconds, parsed from a `Retry-After` delta or computed from its HTTP date. After a rate limit, the client pauses every queued request for that penalty. Queued requests fail with `RATE_LIMITED` when the pause exceeds `maxRetryDelay`. After the pause, one request runs first and normal concurrency resumes when it succeeds. Aborting a signal cancels queued work, pacing waits, and retry waits. Use an operation-level signal such as `AbortSignal.timeout(20000)` to bound total time, including queues and waits. A successful HTTP response whose body has a non-empty `error` field is an error. `rate_limit_exceeded` becomes `RATE_LIMITED` and any other value becomes `INVALID_RESPONSE`. It is never an empty result.
+
 All requests support `AbortSignal`; failures use the exported `NususError` codes. Public passage text is plain Arabic with Turath presentation/highlight tags removed; low-level page/search/book calls retain the exact upstream payload in optional `raw`, while agent-ready `retrieve()` omits it. Passage `url` remains the primary Turath link; when an internal page ID is available, `alternateUrls.shamela` links to the same book/page on Shamela. If an exact live query has zero matches, search tries normalized Arabic variants and reports the first successful one as `effectiveQuery`. Multi-page context includes `segments` with per-page text offsets, citations, locators, primary URLs, and Shamela alternate URLs. Search filters currently accept one Turath ID each because that is all the upstream API has verified. The core SDK is retrieval-only: no madhhab ranking, fatwa logic, or hadith grading.
 
 ## Agent CLI
 
-The package installs a `nusus` binary (`scripts/search.mjs`) that wraps the SDK as explicit research tools. Prefer the CLI from agents; use the SDK from application code.
+The package installs a `nusus` binary (`scripts/search.mjs`) that wraps the SDK as research commands for terminals, scripts, and agents with shell access.
 
 ```bash
 npm install -g nusus   # or: npx nusus …
@@ -164,13 +177,27 @@ Default stdout is **JSONL** (one object per line, camelCase, every line has `typ
 | 2 | Not found |
 | 3 | Rate limit / HTTP / invalid response / timeout (`ABORTED`) / internal |
 
-`page-id` is Turath’s internal page (`location.internalPage`), not the printed page. `search`/`retrieve` accept at most one `--book-id`, one `--author-id`, and one `--category-id` (filters may be combined). Offline `find-books` accepts repeated `--author-id`/`--category-id` and may omit the title query when those filters are set. `--timeout 0` disables the request timeout (max `600000`). There is no madhhab ranking or multi-book fanout in the CLI.
+`page-id` is Turath’s internal page (`location.internalPage`), not the printed page. `search`/`retrieve` accept at most one `--book-id`, one `--author-id`, and one `--category-id` (filters may be combined). Offline `find-books` accepts repeated `--author-id`/`--category-id` and may omit the title query when those filters are set. `--timeout 0` disables the per-attempt request timeout (max `600000`). There is no madhhab ranking or multi-book fanout in the CLI.
 
-Repo layout and module boundaries: [`docs/CODEBASE_MAP.md`](docs/CODEBASE_MAP.md). Agent skill copy: [`docs/turath-research-SKILL.md`](docs/turath-research-SKILL.md).
+Global request-policy flags map to the SDK options above and apply to this process only:
+
+| Flag | Default | Range | SDK option |
+| --- | --- | --- | --- |
+| `--retry <n>` | `0` (no retry) | `0`-`10` | `maxRetries` |
+| `--retry-delay <ms>` | `1000` | `0`-`600000` | `retryDelay` |
+| `--max-retry-delay <ms>` | `30000` | `0`-`2147483647` | `maxRetryDelay` |
+| `--concurrency <n>` | `6` | `1`-`32` | `concurrency` |
+| `--min-request-interval <ms>` | `0` | `0`-`600000` | `minRequestInterval` |
+
+Rate-limit errors keep the stderr JSON shape in every format. `error.retryAfter` is in seconds and the message ends with a hint such as `Retry after 1136 seconds`. With `--retry`, the CLI waits for `Retry-After` and fails with exit code 3 when the wait exceeds `--max-retry-delay`.
+
+Repo layout and module boundaries: [codebase map](https://github.com/mwijanarko1/nusus/blob/main/docs/CODEBASE_MAP.md). Agent instructions: [research skill](https://github.com/mwijanarko1/nusus/blob/main/docs/turath-research-SKILL.md).
 
 ## Local MCP server
 
-[`nusus-mcp`](https://www.npmjs.com/package/nusus-mcp) is an optional stdio server for MCP clients. It exposes five tools: `find_books`, `find_authors`, `retrieve`, `get_context`, and `get_book`. Requires Node.js 20+ (see [Quick start](#quick-start-humans-or-ai-agents)); nothing else to install — `npx` fetches the package on first launch.
+[`nusus-mcp`](https://www.npmjs.com/package/nusus-mcp) provides twelve read-only research tools over local stdio in version 0.3.0 (see the [MCP README](https://github.com/mwijanarko1/nusus/blob/main/mcp/README.md)). It requires Node.js 20+; `npx` fetches the package on first launch.
+
+MCP tool errors contain `{ code, message }` with `isError: true`. On `RATE_LIMITED`, honor any stated cooldown; otherwise report the limit and stop live calls instead of immediately retrying or switching interfaces. The tool error object does not include SDK `retryAfter`, and CLI request-policy flags are not MCP arguments.
 
 **Claude Desktop:** add this to `claude_desktop_config.json` (Settings → Developer → Edit Config) and restart the app:
 
@@ -185,32 +212,32 @@ Repo layout and module boundaries: [`docs/CODEBASE_MAP.md`](docs/CODEBASE_MAP.md
 }
 ```
 
-**Other MCP clients** (Cursor, VS Code, etc.): register the same stdio server — command `npx`, args `["-y", "nusus-mcp"]` — using that client's MCP settings.
+**Other local MCP clients** (Cursor, VS Code, etc.): register the server in the client's MCP settings. Use command `npx` and arguments `["-y", "nusus-mcp"]`.
 
 ### Paste this to an AI agent to install it for you
 
-If you have any coding agent with shell access (pi, Claude Code, Codex, Cursor, …), paste this and it will configure the MCP server in your apps:
+If you want help configuring a specific MCP client, give the agent the client's name and use this prompt:
 
 ```
-Install the nusus-mcp MCP server (classical Islamic text research via Turath) into my MCP client apps.
+Connect Nusus MCP for classical Islamic text research via Turath in [MY MCP CLIENT] only.
 
 Package: https://www.npmjs.com/package/nusus-mcp (local stdio server, no API key)
 
-1. Verify Node.js 20+: `node -v`. If missing/old, install from https://nodejs.org/en/download/current, then open a new shell.
-2. Server command for every client: command `npx`, args ["-y", "nusus-mcp"]. If the app launches with a limited PATH, use the absolute npx path from `which npx` / `where.exe npx` instead.
-3. Detect which of these apps I have and configure each one (create the file/entry if absent, MERGE into existing JSON — never overwrite other servers):
+1. Verify Node.js 20+ with `node -v`. If needed, install Node.js from https://nodejs.org/en/download/current and open a new shell.
+2. Use command `npx` with arguments ["-y", "nusus-mcp"]. If the app cannot find npx, use the absolute path from `which npx` or `where.exe npx`.
+3. Configure only the client I named. Merge into existing settings; do not overwrite other servers:
    - Claude Desktop: add to "mcpServers" in claude_desktop_config.json (macOS: ~/Library/Application Support/Claude/; Windows: %APPDATA%\Claude\; Linux: ~/.config/Claude/).
    - Claude Code: run `claude mcp add nusus -- npx -y nusus-mcp`.
    - Cursor: add to "mcpServers" in ~/.cursor/mcp.json (or .cursor/mcp.json in a project).
    - VS Code: add to "servers" in the user mcp.json via the "MCP: Open User Configuration" command, type "stdio".
-   - Codex CLI: add to ~/.codex/config.toml: [mcp_servers.nusus] command = "npx" args = ["-y", "nusus-mcp"].
-   - ChatGPT: skip — it only supports remote MCP connectors, not local stdio servers.
-4. Verify: `npx -y nusus-mcp` should start and wait on stdin (Ctrl+C to exit). Tell me which apps you configured and that I must restart them.
+   - Codex CLI: add a [mcp_servers.nusus] table to ~/.codex/config.toml. Put command = "npx" and args = ["-y", "nusus-mcp"] on separate lines below the table header.
+4. If the tools are visible, call `find_books` with `{"query":"الأربعون النووية","limit":5}`. Otherwise tell me how to reconnect or restart the client and verify the tool call there.
+5. Run `npm view nusus-mcp version` and compare it with the running server version if the client shows it. If a newer version is available, tell me both versions and ask if I want to update. If you cannot verify the running version, say so. Do not upgrade packages or change version pins without my approval.
 
 Do not add API keys or env vars; none are needed. Optional: NUSUS_TURATH_BASE_URL overrides the Turath API base URL for testing.
 ```
 
-If the app cannot find `npx` because it starts with a limited `PATH`, use the absolute path from `which npx` (macOS/Linux) or `where.exe npx` (Windows). See [`mcp/README.md`](mcp/README.md) for tool arguments and development instructions.
+If the app cannot find `npx` because it starts with a limited `PATH`, use the absolute path from `which npx` (macOS/Linux) or `where.exe npx` (Windows). See the [MCP README](https://github.com/mwijanarko1/nusus/blob/main/mcp/README.md) for tool arguments and development instructions.
 
 ## Known limitations
 
@@ -219,6 +246,8 @@ Book and category discovery uses a bundled snapshot of 8,124 Turath books scanne
 Offline author discovery uses an ID→name map verified via official `GET /author` only (no fabricated names), plus live `getAuthor()` for full metadata. `getCatalogMetadata()` reports known book/author ID counts, resolved offline names, and unresolved author IDs. Re-hydrate or resume with `bun scripts/refresh-catalog.mjs authors` (resumable, rate-limit aware). Book listing refresh is fail-closed: `bun scripts/refresh-catalog.mjs books` refuses unofficial sources.
 
 Browser support is not claimed because the checked API responses do not advertise CORS support.
+
+Shamela alternate URLs are reader links, not an automatic API fallback. An official keyless Shamela MCP service was checked successfully, but a separate provider adapter is not implemented. Its pagination, metadata and provenance differ. See the [Shamela investigation](https://github.com/mwijanarko1/nusus/blob/main/docs/shamela.md).
 
 ## Development
 
@@ -235,3 +264,5 @@ bun run test:live
 bun scripts/refresh-catalog.mjs authors --limit 10
 bun scripts/refresh-catalog.mjs books   # fails closed on purpose
 ```
+
+Release checks use actual npm tarballs and an isolated Node consumer, not just the source checkout. See [docs/releases.md](https://github.com/mwijanarko1/nusus/blob/main/docs/releases.md). Publishing, hosted deployment and plugin submission are separate approval steps.
