@@ -10,6 +10,9 @@ import { NususError } from "../dist/errors.js";
 
 const DEFAULT_TIMEOUT = 15_000;
 const MAX_TIMEOUT = 600_000;
+const MAX_RETRY_WAIT = 2_147_483_647;
+const MAX_RETRY = 10;
+const MAX_CONCURRENCY = 32;
 const MAX_FILTER_IDS = 50;
 const MAX_PAGE_SPAN = 20;
 const VERSION = createRequire(import.meta.url)(join(dirname(fileURLToPath(import.meta.url)), "../package.json")).version;
@@ -36,12 +39,18 @@ const writeJsonl = (record) => {
   process.stdout.write(`${JSON.stringify(record)}\n`);
 };
 
+const withRetryHint = (code, error) => {
+  const message = error?.message ?? String(error);
+  if (code !== "RATE_LIMITED" || !Number.isFinite(error?.retryAfter)) return message;
+  return `${message}. Retry after ${error.retryAfter} seconds`;
+};
+
 const fail = (code, error) => {
   const payload = {
     ok: false,
     error: {
       code,
-      message: error?.message ?? String(error),
+      message: withRetryHint(code, error),
       ...(error?.status !== undefined && { status: error.status }),
       ...(error?.url !== undefined && { url: error.url }),
       ...(error?.retryAfter !== undefined && { retryAfter: error.retryAfter }),
@@ -55,12 +64,14 @@ const usage = (message) => fail("USAGE", { message });
 
 // --- text format ---
 
+const flatten = (text) => String(text ?? "").replace(/\s+/g, " ").trim();
+
 const preview = (text, n = 160) => {
-  const one = String(text ?? "").replace(/\s+/g, " ").trim();
+  const one = flatten(text);
   return one.length <= n ? one : `${one.slice(0, n)}…`;
 };
 
-const writeText = (record) => {
+const writeText = (record, { compact = false } = {}) => {
   switch (record.type) {
     case "meta": {
       const parts = [`meta\t${record.command}`];
@@ -94,7 +105,7 @@ const writeText = (record) => {
       process.stdout.write(
         `passage\t${record.book?.id ?? "?"}\t${record.citation ?? ""}\t${record.url ?? ""}` +
           (record.alternateUrls?.shamela ? `\t${record.alternateUrls.shamela}` : "") +
-          `\t${preview(record.text)}\n`,
+          `\t${compact ? preview(record.text) : flatten(record.text)}\n`,
       );
       break;
     case "toc-entry":
@@ -107,8 +118,8 @@ const writeText = (record) => {
   }
 };
 
-const emit = (format, record) => {
-  if (format === "text") writeText(record);
+const emit = (format, record, textOptions) => {
+  if (format === "text") writeText(record, textOptions);
   else writeJsonl(record);
 };
 
@@ -322,7 +333,15 @@ const parseLiveScope = (flags, multi) => {
 
 // --- command table ---
 
-const GLOBAL_FLAGS = ["format", "timeout"];
+const GLOBAL_FLAGS = [
+  "format",
+  "timeout",
+  "retry",
+  "retry-delay",
+  "max-retry-delay",
+  "concurrency",
+  "min-request-interval",
+];
 
 const COMMANDS = {
   "find-books": {
@@ -426,7 +445,7 @@ const COMMANDS = {
         ...(scope.authorIds && { authorIds: scope.authorIds }),
         ...(scope.categoryIds && { categoryIds: scope.categoryIds }),
       });
-      for (const item of result.items) emit(format, toPassageRecord(item));
+      for (const item of result.items) emit(format, toPassageRecord(item), { compact: true });
     },
   },
   retrieve: {
@@ -614,7 +633,13 @@ Commands:
 
 Global options:
   --format jsonl|text      Output format (default: jsonl)
-  --timeout <ms>           Request timeout (default: ${DEFAULT_TIMEOUT}, 0 = no timeout, max ${MAX_TIMEOUT})
+                           text: 160-char search previews; retrieve honors --max-chars; page and context text is complete
+  --timeout <ms>           Per-attempt request timeout (default: ${DEFAULT_TIMEOUT}, 0 = no timeout, max ${MAX_TIMEOUT})
+  --retry <n>              Retries after a RATE_LIMITED response (default: 0, max ${MAX_RETRY})
+  --retry-delay <ms>       Minimum wait before a retry; backoff base without Retry-After (default: 1000, max ${MAX_TIMEOUT})
+  --max-retry-delay <ms>   Longest wait accepted; a longer penalty fails instead (default: 30000, max ${MAX_RETRY_WAIT})
+  --concurrency <n>        Simultaneous requests for this run (default: 6, max ${MAX_CONCURRENCY})
+  --min-request-interval <ms>  Minimum time between request starts (default: 0, max ${MAX_TIMEOUT})
   -h, --help               Show help
   -v, --version            Print package version
 
@@ -623,7 +648,8 @@ Notes:
   • search/retrieve accept at most one --book-id, one --author-id, and one --category-id
     (filters may be combined; multiple values of the same filter are rejected).
   • find-books allows repeated --author-id/--category-id (offline catalog only).
-  • Errors are JSON on stderr; data only on stdout.
+  • Errors are JSON on stderr; data only on stdout. RATE_LIMITED errors carry retryAfter (seconds) when known.
+  • Retry and pacing limits apply to this process only. They are not shared across processes or IPs.
   • Exit: 0 ok (incl. zero hits), 1 usage/invalid, 2 not found, 3 http/rate/abort/invalid-response/internal.
 
 nusus help | nusus --help | nusus <command> --help
@@ -631,14 +657,13 @@ nusus help | nusus --help | nusus <command> --help
 
 const printHelp = (command) => {
   if (command && COMMANDS[command]) {
-    process.stdout.write(`${COMMANDS[command].help}\n\nGlobal: --format jsonl|text  --timeout <ms>  --version\n`);
+    process.stdout.write(`${COMMANDS[command].help}\n\nGlobal: --format jsonl|text  --timeout <ms>  --retry <n>  --retry-delay <ms>  --max-retry-delay <ms>  --concurrency <n>  --min-request-interval <ms>  --version\n`);
   } else {
     process.stdout.write(GLOBAL_HELP);
   }
 };
 
-const createClient = (timeout) => {
-  const options = { timeout };
+const createClient = (options) => {
   // Test-only override used by CLI subprocess tests. Not a supported public config surface.
   const baseUrl = process.env.NUSUS_TURATH_BASE_URL;
   if (baseUrl) options.baseUrl = baseUrl;
@@ -700,7 +725,20 @@ const run = async () => {
   });
   delete cmdFlags.timeout;
 
-  const turath = createClient(timeout);
+  const policy = {};
+  for (const [flag, option, limits] of [
+    ["retry", "maxRetries", { min: 0, max: MAX_RETRY }],
+    ["retry-delay", "retryDelay", { min: 0, max: MAX_TIMEOUT }],
+    ["max-retry-delay", "maxRetryDelay", { min: 0, max: MAX_RETRY_WAIT }],
+    ["concurrency", "concurrency", { min: 1, max: MAX_CONCURRENCY }],
+    ["min-request-interval", "minRequestInterval", { min: 0, max: MAX_TIMEOUT }],
+  ]) {
+    const value = parseIntFlag(cmdFlags[flag], flag, limits);
+    if (value !== undefined) policy[option] = value;
+    delete cmdFlags[flag];
+  }
+
+  const turath = createClient({ timeout, ...policy });
 
   try {
     await spec.run({

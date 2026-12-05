@@ -589,7 +589,17 @@ describe("nusus CLI", () => {
     }
   });
 
-  test("--format text passage includes primary Turath and alternate Shamela URLs", async () => {
+  test("get-page --format text preserves the complete normalized passage and tab-delimited URLs", async () => {
+    const jsonl = await run(["get-page", "--book-id", "147927", "--page-id", "5"]);
+    expect(jsonl.code).toBe(0);
+    expect(jsonl.stderr).toBe("");
+    expect(jsonl.lines).toHaveLength(1);
+    const passage = objectLine(jsonl.lines[0]);
+    const body = String(passage.text).replace(/\s+/g, " ").trim();
+    expect(body.length).toBeGreaterThan(160);
+    expect(body).toEndWith("(٢) البخاري (١)، ومسلم (١٩٠٧).");
+    expect(passage.text).not.toMatch(/<[^>]+>/);
+
     const result = await run(
       ["get-page", "--book-id", "147927", "--page-id", "5", "--format", "text"],
       {},
@@ -597,8 +607,60 @@ describe("nusus CLI", () => {
     );
     expect(result.code).toBe(0);
     expect(result.stderr).toBe("");
-    expect(result.stdout).toContain("https://app.turath.io/book/147927?page=5");
-    expect(result.stdout).toContain("https://shamela.ws/book/147927/5");
+    expect(result.stdout).toBe(
+      [
+        "passage",
+        "147927",
+        passage.citation,
+        "https://app.turath.io/book/147927?page=5",
+        "https://shamela.ws/book/147927/5",
+        body,
+      ].join("\t") + "\n",
+    );
+  });
+
+  test.each([240, 500])("retrieve --format text preserves the returned --max-chars %i excerpt", async (maxChars) => {
+    const args = ["retrieve", "الإسلام", "--book-id", "147927", "--max-passages", "1", "--max-chars", String(maxChars)];
+    const jsonl = await run(args);
+    expect(jsonl.code).toBe(0);
+    expect(jsonl.stderr).toBe("");
+    expect(jsonl.lines).toHaveLength(2);
+    expect(jsonl.lines[0]).toMatchObject({ type: "meta", command: "retrieve", maxChars });
+    const passage = objectLine(jsonl.lines[1]);
+    expect(String(passage.text).length).toBeLessThanOrEqual(maxChars);
+    expect(passage.provenance).toMatchObject({ truncated: true });
+    const body = String(passage.text).replace(/\s+/g, " ").trim();
+    expect(body.length).toBeGreaterThan(160);
+
+    const result = await run([...args, "--format", "text"], {}, { jsonl: false });
+    expect(result.code).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(result.stdout).toBe(
+      `meta\tretrieve\tq=الإسلام\ttotalMatches=${search.count}\n` +
+        ["passage", "147927", passage.citation, passage.url, objectLine(passage.alternateUrls).shamela, body].join("\t") +
+        "\n",
+    );
+  });
+
+  test("search --format text keeps the compact 160-character preview without truncating JSONL", async () => {
+    const args = ["search", "الإسلام", "--book-id", "147927"];
+    const jsonl = await run(args);
+    expect(jsonl.code).toBe(0);
+    expect(jsonl.stderr).toBe("");
+    const passages = jsonl.lines.slice(1);
+    expect(passages.length).toBeGreaterThan(0);
+    expect(String(passages[0].text).length).toBeGreaterThan(160);
+
+    const result = await run([...args, "--format", "text"], {}, { jsonl: false });
+    expect(result.code).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(result.stdout.split("\n").filter(Boolean).slice(1)).toEqual(
+      passages.map((passage) => {
+        const body = String(passage.text).replace(/\s+/g, " ").trim();
+        const compact = body.length <= 160 ? body : `${body.slice(0, 160)}…`;
+        return ["passage", "147927", passage.citation, passage.url, objectLine(passage.alternateUrls).shamela, compact].join("\t");
+      }),
+    );
   });
 
   test("--format text writes human lines; errors still JSON on stderr", async () => {

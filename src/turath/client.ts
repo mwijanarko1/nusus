@@ -96,9 +96,6 @@ const only = (values: TurathId[] | undefined, name: string): string | undefined 
 
 const isEmptyRecord = (value: JsonValue): boolean => isRecord(value) && Object.keys(value).length === 0;
 
-/** Parallel page fetches for multi-page context; bounded for large ranges. */
-const PAGE_FETCH_CONCURRENCY = 6;
-
 export const createTurathClient = (options: TurathClientOptions = {}) => {
   const request = createTransport(options);
 
@@ -122,24 +119,33 @@ export const createTurathClient = (options: TurathClientOptions = {}) => {
     return normalizePage(decodePage(raw), book);
   };
 
+  /**
+   * Requests every page at once. The transport scheduler bounds concurrency, pacing and
+   * cooldowns. The first failure cancels the remaining queued pages.
+   */
   const fetchPagesConcurrent = async (
     book: string,
     pageNumbers: number[],
     signal?: AbortSignal,
   ): Promise<Passage[]> => {
     if (!pageNumbers.length) return [];
-    const results = Array.from<Passage>({ length: pageNumbers.length });
-    let cursor = 0;
-    const worker = async () => {
-      while (cursor < pageNumbers.length) {
-        const index = cursor;
-        cursor += 1;
-        results[index] = await getPage(book, pageNumbers[index]!, { signal });
+    const controller = new AbortController();
+    const abort = () => controller.abort(signal?.reason);
+    signal?.addEventListener("abort", abort, { once: true });
+    if (signal?.aborted) abort();
+    const fetchPage = async (page: number): Promise<Passage> => {
+      try {
+        return await getPage(book, page, { signal: controller.signal });
+      } catch (error) {
+        controller.abort(error);
+        throw error;
       }
     };
-    const workers = Math.min(PAGE_FETCH_CONCURRENCY, pageNumbers.length);
-    await Promise.all(Array.from({ length: workers }, worker));
-    return results;
+    try {
+      return await Promise.all(pageNumbers.map(fetchPage));
+    } finally {
+      signal?.removeEventListener("abort", abort);
+    }
   };
 
   const getPages = async (

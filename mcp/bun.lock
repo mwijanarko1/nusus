@@ -5,9 +5,8 @@
     "": {
       "name": "nusus-mcp",
       "dependencies": {
-        "@modelcontextprotocol/client": "^2.3.1",
         "@modelcontextprotocol/server": "^2.3.1",
-        "nusus": "^0.7.2",
+        "nusus": "^0.8.0",
       },
       "devDependencies": {
         "@modelcontextprotocol/client": "^2.3.1",
@@ -31,7 +30,7 @@
 
     "jose": ["jose@6.2.12", "", {}, "sha512-9NiFmJEex0sy2Dk58j2UGBSHgUs2ypF9eZSu4L6vjOX3Dp96Sw1F3uL+H+D1sx02jZZdzUT0HgvCy59CuvXcWw=="],
 
-    "nusus": ["nusus@0.7.2", "", { "bin": { "nusus": "scripts/search.mjs" } }, "sha512-ZLt8EG1S/MWGurKK0YtUgIivn41XAc5vycSGmEuJXlD5LjQ2rNDZn9vFODTAT9RHuvNmWZ6vpPuzLf0XzId/mQ=="],
+    "nusus": ["nusus@0.8.0", "", { "bin": { "nusus": "scripts/search.mjs" } }, "sha512-OKwS1n0mcRvotro6TWRHJmLRTdC+iYGUIFwsfbNy72gi7STm8e5u3qHTNFWbMSViJ0jjTS62q91Zwc812LCRLQ=="],
 
     "path-key": ["path-key@3.1.1", "", {}, "sha512-ojmeN0qd+y0jszEtoY48r0Peq5dwMEkIlCOu6Q5f41lfkswXuKtYrhgoTpLnyIcHm24Uhqx+5Tqm2InSwLhE6Q=="],
 

@@ -1,7 +1,7 @@
 {
   "name": "nusus",
-  "version": "0.7.2",
-  "description": "TypeScript SDK and agent CLI for searching and citing classical Islamic and Arabic texts via Turath",
+  "version": "0.8.1",
+  "description": "TypeScript SDK and CLI for searching and citing classical Islamic and Arabic texts via Turath. Native agent tools are available via nusus-mcp.",
   "keywords": [
     "turath",
     "shamela",
@@ -25,6 +25,8 @@
   "files": [
     "dist",
     "scripts/search.mjs",
+    "docs/turath-research-SKILL.md",
+    "CHANGELOG.md",
     "README.md",
     "LICENSE"
   ],
@@ -49,9 +51,11 @@
     "auth:check": "npm whoami",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "bun test ./tests",
+    "test:package": "bun test ./tests/package.e2e.test.ts",
     "test:live": "NUSUS_LIVE=1 bun test ./tests/live.test.ts",
     "catalog:authors": "bun scripts/refresh-catalog.mjs authors",
-    "catalog:books": "bun scripts/refresh-catalog.mjs books"
+    "catalog:books": "bun scripts/refresh-catalog.mjs books",
+    "plugin:package": "bun scripts/package-plugin.mjs"
   },
   "devDependencies": {
     "@oxlint/plugins": "1.79.0",
