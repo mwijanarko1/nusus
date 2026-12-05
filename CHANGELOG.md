@@ -11,7 +11,14 @@ Entries without a verified npm release are marked as repository history.
 
 ## Unreleased
 
-### nusus 0.8.1
+### Nusus plugin 0.2.0
+
+- Prepare `mcp.json` and the `turath-research` skill for a future MCP
+  deployment. The plugin draft is not available to connect.
+- Add privacy, terms, and website URLs and a PNG icon for directory submission.
+- Add `bun run plugin:package` to build the upload zip with files at its root.
+
+## nusus 0.8.1 - 2026-12-05
 
 - Document the trade-offs between local MCP, CLI, and SDK use, and include the
   research skill and changelog in the package.
@@ -20,18 +27,11 @@ Entries without a verified npm release are marked as repository history.
 - Tell agents to start with short Arabic passages, expand when more evidence
   is needed, and check citations for each material claim or scholarly view.
 
-### nusus-mcp 0.3.1
+## nusus-mcp 0.3.1 - 2026-12-05
 
 - Document local stdio setup and update checks. Nusus does not provide a
   hosted MCP endpoint.
 - Require the MCP server SDK at `^2.3.1` and keep the client SDK test-only.
-
-### Nusus plugin 0.2.0
-
-- Prepare `mcp.json` and the `turath-research` skill for a future MCP
-  deployment. The plugin draft is not available to connect.
-- Add privacy, terms, and website URLs and a PNG icon for directory submission.
-- Add `bun run plugin:package` to build the upload zip with files at its root.
 
 ## nusus 0.8.0 - 2026-11-01
 
