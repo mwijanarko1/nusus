@@ -8,17 +8,19 @@ The request-policy options below require `nusus 0.8.0` or newer. The twelve-tool
 
 ## Which interface do I need?
 
+**Using an AI agent?** Choose [local MCP](#local-mcp-server) if your client supports it, even if the agent also has shell access. Use the [CLI](#agent-cli) for direct terminal use, shell scripts, or agents that cannot use local MCP. Use the [SDK](#sdk) in application code.
+
 MCP, CLI, and SDK use the same retrieval core and return Turath citations.
 
 | Interface | Where it helps | Trade-offs |
 | --- | --- | --- |
 | [Local MCP](#local-mcp-server) (`nusus-mcp`) | A compatible agent discovers the tools and their arguments. It can reuse the server across calls without launching a CLI command each time. | Needs Node.js 20+ and client configuration. Tool calls do not accept retry or concurrency settings. |
-| [CLI](#agent-cli) (`nusus`) | Terminal lookups, shell-enabled agents, and repeatable scripts. JSONL or readable text, exit codes, and request-policy flags. No MCP setup. | Needs Node.js 20+ and shell access. Separate invocations start new processes and do not share local queue or cooldown state. |
+| [CLI](#agent-cli) (`nusus`) | Direct terminal lookups and repeatable shell scripts. JSONL or readable text, exit codes, and request-policy flags. No MCP setup. | Needs Node.js 20+ and shell access. Separate invocations start new processes and do not share local queue or cooldown state. |
 | [SDK](#sdk) (`nusus`) | TypeScript or JavaScript applications that need typed results and direct control over requests, retries, and cancellation. | Requires integration code. Does not register agent tools or provide a shell interface by itself. |
 
 ## Set up an AI agent
 
-For MCP, connect over [local stdio](#local-mcp-server). Nusus does not provide a hosted MCP endpoint, so clients that only support remote MCP cannot connect directly. See the [MCP setup guide](https://github.com/mwijanarko1/nusus/tree/main/mcp#connect-nusus) for client examples. For shell-driven research, see the [CLI commands](#agent-cli).
+Connect over [local stdio](#local-mcp-server) using the [MCP setup guide](https://github.com/mwijanarko1/nusus/tree/main/mcp#connect-nusus). Nusus does not provide a hosted MCP endpoint. If your agent cannot use local MCP but can run shell commands, use the [CLI](#agent-cli).
 
 Once connected, ask your research question in plain language. For example:
 
@@ -45,7 +47,7 @@ npm view nusus-mcp version  # Local MCP
 
 These commands show the published npm versions without installing anything. Compare with `nusus --version` for the CLI, `npm ls nusus` in the SDK project, or the server version shown by your MCP client if available. After updating MCP, restart or reconnect the client and check its tool list. If you copied the skill into your agent's skill directory, refresh that copy separately.
 
-## Quick start (humans or AI agents)
+## CLI quick start
 
 The CLI needs **Node.js 20+** (ships with `npm`):
 

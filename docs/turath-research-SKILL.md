@@ -5,7 +5,7 @@ description: Search and cite classical Islamic and Arabic texts with Nusus MCP t
 
 # Turath research
 
-Use the interface the user asks for. If none is specified, choose based on the task and the tools already available. Do not change the user's MCP settings without approval. Do not switch interfaces to retry a rate-limited request. Never claim that recalled or invented text came from Turath.
+Use the interface the user asks for. For agent research, use connected Nusus MCP tools if available, even if you also have shell access. If MCP is not connected, you can suggest local setup or use the CLI with existing shell access. Do not change the user's MCP settings without approval. Do not switch interfaces to retry a rate-limited request. Never claim that recalled or invented text came from Turath.
 
 This skill describes `nusus 0.8.0` and `nusus-mcp 0.3.0`. Older installations may lack request-policy flags or the full twelve-tool MCP set. Check `nusus --version`, CLI help, or the connected server's tool list before using them.
 
@@ -14,7 +14,7 @@ On first setup, or when a documented tool or flag is missing, check for updates 
 ## Compare interfaces
 
 - **Local MCP:** A compatible client discovers the tools and can reuse the running server. Requires Node.js 20+ and client configuration. Tool calls do not accept retry or concurrency settings.
-- **CLI:** Terminal lookups, scripts, and shell-based agents get JSONL or text, exit codes, and request-policy flags without configuring MCP. Requires Node.js 20+ and shell access; separate commands do not share local cooldowns.
+- **CLI:** Direct terminal lookups, scripts, or research when MCP is not available. Provides JSONL or text, exit codes, and request-policy flags. Requires Node.js 20+ and shell access; separate commands do not share local cooldowns.
 - **SDK:** TypeScript or JavaScript code gets typed results, configurable requests, and cancellation. Requires application integration.
 
 ## MCP

@@ -6,8 +6,8 @@ See the [changelog](https://github.com/mwijanarko1/nusus/blob/main/CHANGELOG.md)
 
 ## Compare interfaces
 
-- **Local MCP:** Reuse a server across calls and get native tool schemas. Requires Node.js 20+ and client configuration.
-- **CLI:** Use JSONL or text, exit codes, and request-policy flags from a shell. Each invocation starts a new process, and local cooldown state is not shared between processes.
+- **Local MCP:** Recommended for agents whose clients support local MCP, even if they have shell access. Reuse a server across calls and get native tool schemas. Requires Node.js 20+ and client configuration.
+- **CLI:** Use for direct terminal work, shell scripts, or agents without local MCP support. It provides JSONL or text, exit codes, and request-policy flags. Each invocation starts a new process, and local cooldown state is not shared between processes.
 - **SDK:** Get typed results and control retries, concurrency, and cancellation directly from TypeScript or JavaScript. Requires application code.
 
 MCP does not expose retry or concurrency settings as tool arguments.
