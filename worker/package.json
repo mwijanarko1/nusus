@@ -1,0 +1,17 @@
+{
+  "name": "nusus-worker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "cf dev",
+    "build": "cf build",
+    "deploy": "cf deploy --profile mikhailspeaks",
+    "typecheck": "cf workers types && tsc"
+  },
+  "devDependencies": {
+    "@cloudflare/config": "0.17.0",
+    "@cloudflare/vite-plugin": "2.0.0-beta.sha-b747ec8ea",
+    "typescript": "^7.0.2",
+    "vite": "^8.0.0"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "nusus": {
+      "type": "streamable-http",
+      "url": "https://mcp.nusus.workers.dev/mcp"
+    }
+  }
+}

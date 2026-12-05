@@ -1,81 +1,66 @@
 ---
 name: turath-research
-description: Search and cite classical Islamic and Arabic heritage texts (hadith, fiqh, tafsir, biography, books, authors) from the Turath library using the nusus CLI. Use when the user wants sourced passages, citations, or book/author lookups from classical sources.
+description: Search and cite classical Islamic and Arabic texts through a connected Nusus MCP deployment. Use for sourced hadith, fiqh, tafsir, biography, book, author, and citation research. The tools retrieve texts but do not grade hadith or issue fatwas.
 ---
 
-# Turath Research
+# Turath research
 
-Use this skill when the user asks an Islamic, Arabic heritage, fiqh, tafsir, hadith, biography, book, citation, or classical-source research question and wants sourced retrieval from Turath (`https://api.turath.io/`).
+This plugin draft requires a deployed MCP endpoint. Nusus does not currently provide one. Local MCP, the CLI, and the SDK are separate options described in the [interface comparison](https://github.com/mwijanarko1/nusus#which-interface-do-i-need); the plugin does not expose them. If the connection or a tool is missing, state that plainly. Never present memory as a retrieved source, and never invent passages, page numbers or links.
 
-## Requirements
+The twelve-tool interface is provided by `nusus-mcp 0.3.0`. If connected to a deployment, inspect its actual tool list. SDK/CLI retry options are not MCP tool arguments.
 
-Run the [`nusus`](https://github.com/mwijanarko1/nusus) CLI from npm. It needs a shell, Node.js 20+, and network access to `registry.npmjs.org` and `api.turath.io`.
+## Tools
 
-```bash
-npx -y nusus@0.7.2 --version
-```
+Offline catalog, with no live request:
 
-If the shell, Node.js, or network is unavailable, tell the user plainly that Nusus can't run in this environment. Never answer from memory as if it came from Turath, and never invent passages, page numbers, or links.
+- `find_books`: resolve an Arabic title to a book ID, optionally filtered by `authorId` or `categoryId`. Use empty `query` with a filter to list matching books.
+- `find_authors`: resolve an Arabic name to an author ID.
+- `list_categories`: subjects, IDs and book counts.
+- `catalog_info`: snapshot date and coverage.
 
-In the commands below, `nusus` means `npx -y nusus@0.7.2`.
+Live Turath:
 
-## Commands
+- `retrieve`: bounded passages with citations. Use `query` and optional `bookId`, `authorId`, `categoryId`, `maxPassages`, `maxCharsPerPassage`, `pagesBefore`, `pagesAfter`.
+- `search`: browse a result page with `query`, optional single-ID filters, `page`, and `sort` (`relevance` or `page`).
+- `get_page`: `bookId`, `pageId`.
+- `get_pages`: `bookId`, `from`, `to`, at most 20 pages.
+- `get_context`: `bookId`, `pageId`, optional `pagesBefore`, `pagesAfter`.
+- `get_book`: metadata and TOC for `bookId`.
+- `find_toc`: heading substring `query` within `bookId`, optionally `limit`.
+- `get_author`: metadata for `authorId`.
 
-```bash
-# Discover (offline catalog, no network to Turath)
-nusus find-books "الأربعون النووية" --limit 5
-nusus find-books --author-id 44 --limit 10
-nusus find-authors "النووي" --limit 5
-nusus list-categories
-nusus catalog
+All tools are read-only. IDs are positive integers. `limit` is at most 100, `maxPassages` at most 20, and `maxCharsPerPassage` at most 20000. Retrieval permits at most two context pages on either side; `get_context` permits three.
 
-# Search / retrieve (live)
-nusus search "إنما الأعمال بالنيات" --book-id 147927
-nusus retrieve "النية في الصلاة" --max-passages 5 --max-chars 2000
+## Errors and cooldowns
 
-# Page / context / metadata (live)
-nusus get-page --book-id 147927 --page-id 5
-nusus get-pages --book-id 147927 --from 5 --to 7
-nusus get-context --book-id 147927 --page-id 5 --pages-before 1 --pages-after 1
-nusus get-book 147927
-nusus find-toc "الحديث الأول" --book-id 147927 --limit 10
-nusus get-author 44
-```
+Tool errors set `isError` and return JSON text with `{ code, message }`. An HTTP deployment can reject a request with HTTP `429` before a tool runs. A failed call is not an empty search.
 
-Run `nusus <command> --help` for flags.
+- `INVALID_ARGUMENT`: correct the call before trying again.
+- `NOT_FOUND`: the requested resource was not found. Do not invent it.
+- `RATE_LIMITED` or HTTP `429`: honor any stated cooldown, including a `Retry-After` header if shown. The current MCP error payload does not expose SDK `retryAfter`. If no delay is stated, report the limit and stop live calls instead of guessing a delay or immediately retrying. Offline catalog tools do not call Turath, but a deployment can still rate-limit them.
+- `HTTP_ERROR` or `INVALID_RESPONSE`: report the upstream failure, not absence of a source.
+- `ABORTED`: do not automatically restart a cancelled operation.
 
-Default stdout is JSONL (one object per line, camelCase, every line has `type`). Use `--format text` for compact lines. Errors are JSON on stderr only. Unknown or inapplicable flags are rejected.
+The SDK defaults to no automatic retry. Scheduling is per client, not a global quota guarantee; creating fresh calls does not bypass an upstream penalty. HTTP 200 error envelopes are errors, not evidence of zero hits.
 
-Record types: `meta` (first line of find-books/find-authors/search/retrieve/get-pages/find-toc), `passage`, `toc-entry`, `book`, `author`, `category`, `catalog`. Offline finders report `returned`; live `search`/`retrieve` report `totalMatches`.
+## Source rules
 
-Exit codes: `0` success (including zero hits), `1` usage/invalid, `2` not found, `3` rate limit/HTTP/invalid response/timeout/internal.
+- Resolve ambiguous titles before choosing `bookId`.
+- `pageId`, `from` and `to` are internal Turath pages, not printed pages. Preserve both locations and volume; never derive one from the other.
+- Live search accepts one ID per filter; different filter types may be combined. Avoid parallel fanout during a cooldown.
+- The offline catalog is a March 2026 snapshot of 8,124 books and 3,037 author IDs. Author-name coverage can be partial; use `catalog_info` rather than implying completeness.
+- Search indexing varies. Before saying a topic is absent, inspect headings with `get_book` or `find_toc`, especially for the Mudawwanah (587) and Muwatta' (1699).
+- `alternateUrls.shamela` is a reader link, not evidence fetched from Shamela. Nusus has no automatic Shamela API fallback.
 
-## Gotchas
+## Research workflow
 
-- `--page-id` is Turath's internal page (`location.internalPage`), not the printed page (`location.printedPage`). Never derive one from the other; the mapping is book-specific.
-- `search`/`retrieve` accept at most one ID per filter (`--book-id`, `--author-id`, `--category-id`). Different filters may be combined. For several books, run separate searches.
-- `find-books`/`find-authors`/`list-categories` use a bundled March 2026 catalog snapshot (8,124 books, 3,037 authors) and may miss later additions.
-- Book titles can be ambiguous: resolve with `find-books`, then pass a concrete `--book-id`.
-- Search index coverage varies. Some foundational texts (Mudawwanah 587, Muwatta' 1699) may not appear for topic queries. Before reporting "not found", check the book's headings with `get-book` or `find-toc`.
-- `--timeout <ms>` defaults to 15000; `0` means no timeout (max 600000).
+1. Turn the question into a short Arabic query using likely source wording, distinctive terms or legal terms. For a vague English prompt, infer these yourself. Do not submit a vague question verbatim. An inferred phrase is only a search candidate; verify it in the returned text before quoting it.
+2. Resolve a book, author or category offline only when the question needs that particular scope, then choose IDs. Otherwise, go straight to retrieval without extra catalog calls.
+3. Use `retrieve` for bounded passages, or `search` to browse. Start with a few short passages, for example three passages of up to 2,000 characters each. Adjust to the question.
+4. Check whether the initial Arabic results actually answer the question. On zero hits, or a hit that only repeats the prompt, issue one shorter Arabic query targeting the missing clause or concept, within the same resolved book, author and edition scope, before paging through neighbors. Do not make this retry if the answer is already sufficient, or after a tool error or cooldown.
+5. Expand only for missing evidence or clipped context: open the page or adjacent context for a specific passage, or use TOC entries to locate the relevant section.
+6. Check that the cited text directly supports each distinct material claim or scholarly view. An original hadith supports what its text says, not every legal reading of it. Use a targeted query for missing evidence, subject to the same error and cooldown rules. If it remains unsupported, state the gap.
+7. Quote retrieved Arabic exactly and identify translations as translations. Cite the returned author, book, volume, printed page and source URL when available. Preserve internal locators for traceability.
+8. Distinguish the source's statement from your conclusion and from uncertainty about interpretation, madhhab differences or hadith grading.
 
-## Retrieval Workflow
-
-1. **Plan:** extract Arabic keywords, include variant spellings.
-2. **Scope:** `find-books` / `find-authors` / `list-categories`, then lock IDs.
-3. **Search:** `search` or `retrieve`, with optional single-ID filters.
-4. **Read context:** `get-page`, `get-pages`, `get-context`, `find-toc`, or `get-book` as needed.
-5. **Assess:** prefer direct mentions, primary sources, chapter headings, and stated legal context.
-6. **Answer:** quote Arabic where useful and cite every claim.
-
-## Citing
-
-Every passage includes `citation`, `url` (Turath), and `alternateUrls` (such as Shamela). In answers:
-
-- Quote retrieved text exactly; mark any translation as your translation.
-- Give the citation (author, book, volume, printed page) and a link for each quoted passage.
-- Keep these separate: what the source says, what can be concluded from it, and where interpretation, madhhab differences, or hadith grading are uncertain.
-
-## Limits
-
-Treat Turath as a retrieval layer, not a final authority. Nusus does not grade hadith: a returned isnad is text to inspect, not a verdict. Avoid issuing fatwas; for personal religious practice, recommend a qualified scholar, especially on disputed or high-stakes questions.
+Nusus retrieves texts; it is not a final scholarly authority. An isnad is text to inspect, not a grade. Attribute any scholarly grade to the cited author. Do not issue fatwas; recommend a qualified scholar for personal practice, especially on disputed or high-stakes questions.
