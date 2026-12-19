@@ -1,8 +1,8 @@
 # Coordinated npm release
 
-`nusus 0.8.1` and `nusus-mcp 0.3.1` were published on 2026-12-05. The npm registry tarballs matched the tested artifacts. MCP depends on `nusus ^0.8.0`. The plugin is independently versioned at 0.2.0. npm publication, hosted deployment, and plugin submission are separate steps.
+The next release candidates are `nusus 0.8.2` and `nusus-mcp 0.3.2`. MCP depends on `nusus ^0.8.0`; verify it with the new local SDK tarball and keep the compatible registry range. The plugin is independently versioned at 0.2.0. npm publication, hosted deployment, and plugin submission are separate steps.
 
-The previous releases, `nusus 0.8.0` and `nusus-mcp 0.3.0`, were published on 2026-11-01.
+The previous releases, `nusus 0.8.1` and `nusus-mcp 0.3.1`, were published on 2026-12-05.
 
 ## Local verification
 
@@ -34,7 +34,7 @@ Validate both research skills with the skill validator. The general copy is `doc
 
 Before publishing an SDK, do not expect its new version to resolve from the registry. After publication, Bun's global `minimumReleaseAge = 604800` can still reject an SDK less than seven days old. Do not disable the gate for application dependency verification.
 
-Use the actual local SDK tarball for same-day verification. The existing MCP E2E packs it and installs with `--no-save`, so the publication manifest keeps `nusus ^0.8.0`. Never publish `file:..`, a local tarball path or an override that points into the maintainer's checkout. The Bun lock keeps the compatible published `nusus 0.8.0` until `0.8.1` can be resolved through the registry under the age policy. The MCP npm tarball does not contain the Bun lock.
+Use the actual local SDK tarball for same-day verification. The existing MCP E2E packs it and installs with `--no-save`, so the publication manifest keeps `nusus ^0.8.0`. Never publish `file:..`, a local tarball path or an override that points into the maintainer's checkout. The Bun lock keeps the compatible published `nusus 0.8.0` until `0.8.2` can be resolved through the registry under the age policy. The MCP npm tarball does not contain the Bun lock.
 
 A user-approved CLI update is separate from dependency verification. Confirm which installation supplies `nusus` before updating it.
 

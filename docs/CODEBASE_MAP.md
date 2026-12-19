@@ -1,5 +1,5 @@
 ---
-release_target: "nusus 0.8.1 / nusus-mcp 0.3.1"
+release_target: "nusus 0.8.2 / nusus-mcp 0.3.2"
 ---
 
 # Codebase map

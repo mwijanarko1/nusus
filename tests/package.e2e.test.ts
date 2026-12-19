@@ -33,8 +33,8 @@ beforeAll(async () => {
   let sdkPath: string;
   let mcpPath: string;
   if (artifactDir) {
-    sdkPath = path.resolve(root, artifactDir, "nusus-0.8.1.tgz");
-    mcpPath = path.resolve(root, artifactDir, "nusus-mcp-0.3.1.tgz");
+    sdkPath = path.resolve(root, artifactDir, "nusus-0.8.2.tgz");
+    mcpPath = path.resolve(root, artifactDir, "nusus-mcp-0.3.2.tgz");
   } else {
     const sdkOutput = await command(root, "npm", ["pack", "--json", "--pack-destination", consumer]);
     const sdk = JSON.parse(sdkOutput.slice(sdkOutput.indexOf("[")))[0];
@@ -68,9 +68,9 @@ test("packed SDK includes the reusable skill and changelog, not private release 
 });
 
 test("packed SDK and CLI expose the approved version and request-policy flags under Node", async () => {
-  expect(sdkPackage.version).toBe("0.8.1");
+  expect(sdkPackage.version).toBe("0.8.2");
   const entry = path.join(consumer, "node_modules/nusus/scripts/search.mjs");
-  expect((await command(consumer, "node", [entry, "--version"])).trim()).toBe("0.8.1");
+  expect((await command(consumer, "node", [entry, "--version"])).trim()).toBe("0.8.2");
   const help = await command(consumer, "node", [entry, "--help"]);
   for (const flag of ["--retry", "--retry-delay", "--max-retry-delay", "--concurrency", "--min-request-interval"]) {
     expect(help).toContain(flag);
@@ -94,7 +94,7 @@ type RpcParameters =
   | Record<string, never>;
 
 test("packed MCP runs under Node, exposes twelve tools and uses the corrected SDK", async () => {
-  expect(mcpPackage.version).toBe("0.3.1");
+  expect(mcpPackage.version).toBe("0.3.2");
   expect(mcpPackage.dependencies.nusus).toBe("^0.8.0");
   const upstream = Bun.serve({
     port: 0,
@@ -129,7 +129,7 @@ test("packed MCP runs under Node, exposes twelve tools and uses the corrected SD
   });
   try {
     const init = await request("initialize", { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "packed-release-check", version: "1.0.0" } });
-    expect(init.serverInfo?.version).toBe("0.3.1");
+    expect(init.serverInfo?.version).toBe("0.3.2");
     child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" })}\n`);
     const tools = await request("tools/list", {});
     expect(tools.tools?.map((tool) => tool.name).sort()).toEqual([

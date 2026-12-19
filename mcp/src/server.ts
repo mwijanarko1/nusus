@@ -3,7 +3,7 @@ import { NususError } from "nusus";
 import type { Author, Book, CatalogMetadata, Category, Passage, RetrievedContext, SearchPage } from "nusus";
 import { createTurathClient, type TurathClientOptions } from "nusus/turath";
 
-export const SERVER_VERSION = "0.3.1";
+export const SERVER_VERSION = "0.3.2";
 
 type JsonInput = string | number | boolean | null | JsonInput[] | { [key: string]: JsonInput };
 

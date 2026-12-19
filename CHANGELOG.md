@@ -11,6 +11,21 @@ Entries without a verified npm release are marked as repository history.
 
 ## Unreleased
 
+### nusus 0.8.2
+
+- Extend the bundled discovery snapshot from 8,124 to 8,593 books with 469
+  books from the metadata in Shamela's official public database download
+  dated 2026-07-30. Existing Turath rows keep their values, and
+  `bun scripts/refresh-catalog.mjs books` now performs this import with
+  HTTP Range reads of `database/master.db` only.
+- Hydrate author names for the new catalog author IDs from official
+  `GET /author` (3,176 of 3,179 named).
+
+### nusus-mcp 0.3.2
+
+- Ship alongside nusus 0.8.2 so fresh installs resolve the updated bundled
+  catalog. No tool or API changes.
+
 ### Nusus plugin 0.2.0
 
 - Prepare `mcp.json` and the `turath-research` skill for a future MCP
