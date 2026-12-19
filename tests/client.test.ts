@@ -74,7 +74,7 @@ describe("Turath client", () => {
     const categories = client.listCategories();
 
     expect(books[0]).toMatchObject({ id: "587", title: "المدونة", author: { id: "214" }, category: { id: "15" } });
-    expect(categories.find((category) => category.id === "15")).toMatchObject({ title: "الفقه المالكي", bookCount: 79 });
+    expect(categories.find((category) => category.id === "15")).toMatchObject({ title: "الفقه المالكي", bookCount: 89 });
     expect(calls).toHaveLength(0);
   });
 

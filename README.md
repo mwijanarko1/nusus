@@ -243,9 +243,9 @@ If the app cannot find `npx` because it starts with a limited `PATH`, use the ab
 
 ## Known limitations
 
-Book and category discovery uses a bundled snapshot of 8,124 Turath books scanned in March 2026 because Turath does not expose verified catalog endpoints. Newly added or changed upstream records may therefore be absent until the snapshot is refreshed.
+Book and category discovery uses a bundled snapshot of 8,593 books (Turath snapshot from March 2026, extended on 2026-12-19 with 469 books from the metadata in Shamela's official public database download dated 2026-07-30) because Turath does not expose verified catalog endpoints. Books added after that date may be absent until the snapshot is refreshed. Existing rows keep their Turath values.
 
-Offline author discovery uses an ID→name map verified via official `GET /author` only (no fabricated names), plus live `getAuthor()` for full metadata. `getCatalogMetadata()` reports known book/author ID counts, resolved offline names, and unresolved author IDs. Re-hydrate or resume with `bun scripts/refresh-catalog.mjs authors` (resumable, rate-limit aware). Book listing refresh is fail-closed: `bun scripts/refresh-catalog.mjs books` refuses unofficial sources.
+Offline author discovery uses an ID→name map verified via official `GET /author` only (no fabricated names), plus live `getAuthor()` for full metadata. `getCatalogMetadata()` reports known book/author ID counts, resolved offline names, and unresolved author IDs. Re-hydrate or resume with `bun scripts/refresh-catalog.mjs authors` (resumable, rate-limit aware). `bun scripts/refresh-catalog.mjs books` adds new books from Shamela's official public database download, found through its download page, or from a zip URL you pass with `--source`.
 
 Browser support is not claimed because the checked API responses do not advertise CORS support.
 
@@ -262,9 +262,10 @@ bun run typecheck
 # optional live contract (also scheduled via GitHub Actions)
 bun run test:live
 
-# official-API catalog tooling
+# catalog maintenance
 bun scripts/refresh-catalog.mjs authors --limit 10
-bun scripts/refresh-catalog.mjs books   # fails closed on purpose
+bun scripts/refresh-catalog.mjs books    # adds new books from Shamela's official database download (Range reads, about 2 MB in testing)
+# then hydrate names for new author IDs: bun scripts/refresh-catalog.mjs authors
 ```
 
 Release checks use actual npm tarballs and an isolated Node consumer, not just the source checkout. See [docs/releases.md](https://github.com/mwijanarko1/nusus/blob/main/docs/releases.md). Publishing, hosted deployment and plugin submission are separate approval steps.

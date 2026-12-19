@@ -57,7 +57,7 @@ describe("refresh-catalog helpers", () => {
 
   test("loads author IDs via Bun import of catalog-data, not regex", async () => {
     const ids = await loadCatalogAuthorIds();
-    expect(ids.length).toBe(3037);
+    expect(ids.length).toBe(3179);
     expect(ids[0]).toBeGreaterThan(0);
     expect(new Set(ids).size).toBe(ids.length);
   });

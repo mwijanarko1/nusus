@@ -114,7 +114,7 @@ for (const passage of context.passages) console.log(passage.citation, passage.ur
 - Resolve ambiguous titles with `find_books` before locking `bookId`.
 - `pageId`, `from`, `to` and CLI `page-id` are internal Turath pages, not printed pages. Preserve `internalPage`, `printedPage` and `volume` separately. Do not infer one from another.
 - Live search accepts one ID per filter. Different filters can be combined. Offline `find-books` supports repeated author/category filters; MCP finders accept one each.
-- Offline discovery uses the March 2026 snapshot of 8,124 books and 3,037 catalog author IDs. Offline author-name coverage may be partial; inspect `catalog_info` or `getCatalogMetadata()` for coverage.
+- Offline discovery uses a snapshot of 8,593 books (March 2026 Turath snapshot plus 469 books added 2026-12-19 from Shamela metadata dated 2026-07-30) and 3,179 catalog author IDs. Offline author-name coverage may be partial; inspect `catalog_info` or `getCatalogMetadata()` for coverage.
 - Search coverage varies. A zero-match result is not proof that a book lacks a topic. Inspect `get_book` or `find_toc`, especially for the Mudawwanah (587) and Muwatta' (1699). A missing chapter is not a scholarly conclusion.
 - After a zero-match exact query, search may try normalized Arabic variants and return `effectiveQuery`. Preserve it when explaining how evidence was found.
 - `alternateUrls.shamela` is an alternate reader link, not an automatic Shamela API fallback. Do not claim that Nusus fetched evidence from Shamela. Direct Shamela support is not implemented.

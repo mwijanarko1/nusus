@@ -29,7 +29,7 @@ Representative live URLs:
 
 ## Unsupported or unknown
 
-- `/category`, `/categories`, `/books`, and `/authors` returned 404. Book/category discovery uses a bundled official snapshot; offline author names are a partial map hydrated via `GET /author` only. Bulk book refresh is fail-closed without a verified listing endpoint.
+- `/category`, `/categories`, `/books`, and `/authors` returned 404. Book/category discovery uses a bundled official snapshot; offline author names are a partial map hydrated via `GET /author` only. Turath has no listing endpoint, so `scripts/refresh-catalog.mjs books` adds new books from Shamela's official database download instead (see [shamela.md](shamela.md)).
 - Multiple IDs per search filter are not supported by the checked upstream contract. Nusus rejects them rather than silently issuing or merging extra requests.
 - Search `precision` semantics, rate limits, terms for bulk access, and maximum page are undocumented.
 - The checked responses did not include `Access-Control-Allow-Origin`; direct browser support is therefore not claimed.

@@ -9,27 +9,29 @@ import {
 describe("catalog metadata and authors", () => {
   test("exposes snapshot metadata from the bundled catalog", () => {
     const meta = getCatalogMetadata();
-    expect(meta.scannedAt).toBe("2026-03-23");
     // Intentional snapshot canaries: update these constants when refreshing catalog-data.ts / catalog-authors.ts.
-    expect(meta.bookCount).toBe(8124);
+    expect(meta.scannedAt).toBe("2026-07-30");
+    expect(meta.bookCount).toBe(8593);
     expect(meta.categoryCount).toBe(40);
-    expect(meta.authorIdCount).toBe(3037);
+    expect(meta.authorIdCount).toBe(3179);
     expect(meta.authorNameCount).toBeGreaterThanOrEqual(1);
     expect(meta.unresolvedAuthorIdCount).toBe(meta.authorIdCount - meta.authorNameCount);
     expect(meta.unresolvedAuthorIdCount).toBeGreaterThanOrEqual(0);
     expect(listCatalogCategories()).toHaveLength(meta.categoryCount);
   });
 
-  test("full-coverage metadata invariants hold for known catalog author IDs", () => {
+  test("reports verified author coverage and keeps unresolved authors unnamed", () => {
     const meta = getCatalogMetadata();
     expect(meta.authorNameCount + meta.unresolvedAuthorIdCount).toBe(meta.authorIdCount);
     expect(meta.authorNameCount).toBeLessThanOrEqual(meta.authorIdCount);
-    // Intentional full-coverage canary for the known catalog snapshot.
-    // Official GET /author returned a verified name for every known catalog author ID.
-    // Update expected counts when refreshing the bundled snapshot.
-    expect(meta.authorNameCount).toBe(meta.authorIdCount);
-    expect(meta.unresolvedAuthorIdCount).toBe(0);
-    expect(meta.authorIdCount).toBe(3037);
+    expect(meta.authorIdCount).toBe(3179);
+    expect(meta.authorNameCount).toBe(3176);
+    expect(meta.unresolvedAuthorIdCount).toBe(3);
+    // Official GET /author returned no name for these three IDs.
+    for (const id of [3188, 3189, 3190]) {
+      const [book] = findCatalogBooks("", { authorIds: [id], limit: 1 });
+      expect(book?.author).toStrictEqual({ id: String(id) });
+    }
   });
 
   test("findAuthors matches verified offline author names", () => {

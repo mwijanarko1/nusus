@@ -21,3 +21,9 @@ The separate [third-party v4 SDK](https://github.com/ragaeeb/shamela) documents 
 - Separate support decisions for metadata/catalog/TOC operations not represented by the four discovered tools.
 
 Recommendation: an explicit, opt-in retrieval/page adapter after a terminal Turath availability or rate-limit failure. Do not retry cancellation automatically or evade either service's limits. Implementation and any public API change require a separate decision.
+
+## Catalog metadata import
+
+`bun scripts/refresh-catalog.mjs books` reads `database/master.db` from Shamela's official public database download (linked from <https://shamela.ws/page/download>) and adds books that the bundled catalog lacks. It uses HTTP Range requests only, caps traffic at 64 MiB, and fetched about 2 MB in testing, not the 13 GB archive. Existing rows keep their Turath values. This is catalog metadata only: Nusus still fetches and cites passages from Turath.
+
+The download page and the MCP terms are different documents. The MCP terms do not state a license for this file. The maintainer decided on 2026-12-19 not to seek permission for this catalog import, so treat the import as a manual maintenance step: credit Shamela as the source in the generated catalog header, keep existing Turath rows unchanged, and fetch passages only from Turath. A Range request sent right after a HEAD request to the same host was answered with the whole file (HTTP 200) in testing, so the importer probes with a one-byte Range request instead of HEAD and fails closed on any non-206 reply.

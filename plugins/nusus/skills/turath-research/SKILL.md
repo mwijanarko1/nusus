@@ -48,7 +48,7 @@ The SDK defaults to no automatic retry. Scheduling is per client, not a global q
 - Resolve ambiguous titles before choosing `bookId`.
 - `pageId`, `from` and `to` are internal Turath pages, not printed pages. Preserve both locations and volume; never derive one from the other.
 - Live search accepts one ID per filter; different filter types may be combined. Avoid parallel fanout during a cooldown.
-- The offline catalog is a March 2026 snapshot of 8,124 books and 3,037 author IDs. Author-name coverage can be partial; use `catalog_info` rather than implying completeness.
+- The offline catalog is a snapshot of 8,593 books (March 2026 Turath snapshot plus 469 books added 2026-12-19 from Shamela metadata dated 2026-07-30) and 3,179 author IDs. Author-name coverage can be partial; use `catalog_info` rather than implying completeness.
 - Search indexing varies. Before saying a topic is absent, inspect headings with `get_book` or `find_toc`, especially for the Mudawwanah (587) and Muwatta' (1699).
 - `alternateUrls.shamela` is a reader link, not evidence fetched from Shamela. Nusus has no automatic Shamela API fallback.
 

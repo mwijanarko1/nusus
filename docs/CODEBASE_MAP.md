@@ -96,4 +96,4 @@ MCP tools are `find_books`, `find_authors`, `list_categories`, `catalog_info`, `
 
 ## Limits
 
-The catalog is a March 2026 snapshot. Author-name hydration can be partial. Bulk book refresh fails closed without a verified official listing API. Live search accepts one ID per filter; internal and printed page numbers are different. Browser/CORS support is not claimed. No automatic Shamela fallback is implemented.
+The catalog is a March 2026 Turath snapshot extended with books from Shamela's official database download dated 2026-07-30. `refresh-catalog.mjs books` reads only `database/master.db` from that zip over HTTP Range and adds missing books; `authors` then hydrates names from Turath. Author-name hydration can be partial. Live search accepts one ID per filter; internal and printed page numbers are different. Browser/CORS support is not claimed. No automatic Shamela fallback is implemented.

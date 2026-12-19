@@ -2,8 +2,9 @@
 /**
  * Official-API-only catalog maintenance.
  *
- *   bun scripts/refresh-catalog.mjs books
- *     Fail closed: Turath has no verified bulk book/category listing endpoint.
+ *   bun scripts/refresh-catalog.mjs books [--source <zip-url>] [--out <catalog-data.ts>]
+ *     Add new books and categories from Shamela's official public database download
+ *     (HTTP Range reads of database/master.db only). Existing rows are kept unchanged.
  *
  *   bun scripts/refresh-catalog.mjs authors [--limit N] [--delay-ms 150] [--resume path]
  *     Hydrate author names via GET /author?id=&ver=3 with resume + rate-limit backoff.
@@ -12,6 +13,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { discoverSource, ImportError, importBooks } from "./shamela-catalog.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const authorsOut = resolve(root, "src/turath/catalog-authors.ts");
@@ -46,7 +48,7 @@ const copyOwnProperties = (target, source) => {
 
 export const usage = () => {
   console.error(`Usage:
-  bun scripts/refresh-catalog.mjs books
+  bun scripts/refresh-catalog.mjs books [--source <zip-url>] [--out <catalog-data.ts>]
   bun scripts/refresh-catalog.mjs authors [--limit N] [--delay-ms 150] [--resume path]`);
   process.exit(2);
 };
@@ -205,12 +207,29 @@ const fetchAuthor = async (authorId, attempt = 0) => {
   return { id: body.id, name: body.name };
 };
 
-const refreshBooks = () => {
-  console.error(`Catalog book refresh is fail-closed.
-Turath exposes no verified bulk listing endpoint for books/categories
-(/books, /categories, and files.turath.io dumps are unavailable).
-Keep src/turath/catalog-data.ts as a curated official snapshot; do not scrape app.turath.io.`);
-  process.exit(1);
+export const parseBooksArgs = (argv) => {
+  const out = { source: undefined, out: catalogDataPath };
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    const value = argv[i + 1];
+    if ((arg !== "--source" && arg !== "--out") || value === undefined || value.startsWith("--")) usage();
+    if (arg === "--source") out.source = value;
+    else out.out = resolve(value);
+    i += 1;
+  }
+  return out;
+};
+
+const refreshBooks = async (argv) => {
+  const opts = parseBooksArgs(argv);
+  try {
+    const source = opts.source ?? (await discoverSource());
+    console.log(JSON.stringify(await importBooks({ source, out: opts.out })));
+  } catch (error) {
+    console.error(`Catalog book refresh failed: ${error instanceof Error ? error.message : error}`);
+    if (!(error instanceof ImportError)) console.error(String(error instanceof Error ? error.stack : ""));
+    process.exit(1);
+  }
 };
 
 const refreshAuthors = async (argv) => {
@@ -279,7 +298,7 @@ const refreshAuthors = async (argv) => {
 
 if (import.meta.main) {
   const command = process.argv[2];
-  if (command === "books") refreshBooks();
+  if (command === "books") await refreshBooks(process.argv.slice(3));
   else if (command === "authors") await refreshAuthors(process.argv.slice(3));
   else usage();
 }
