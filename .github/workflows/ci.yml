@@ -15,6 +15,9 @@ jobs:
         with:
           bun-version: latest
       - run: bun install --frozen-lockfile
+      # tests/package.e2e.test.ts packs nusus-mcp; its prepack tsc build needs mcp/ dependencies.
+      - run: bun install --frozen-lockfile
+        working-directory: mcp
       # CLI bin imports dist/; tests also self-build when dist is missing.
       - run: bun run build
       - run: bun run test
