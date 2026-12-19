@@ -11,7 +11,14 @@ Entries without a verified npm release are marked as repository history.
 
 ## Unreleased
 
-### nusus 0.8.2
+### Nusus plugin 0.2.0
+
+- Prepare `mcp.json` and the `turath-research` skill for a future MCP
+  deployment. The plugin draft is not available to connect.
+- Add privacy, terms, and website URLs and a PNG icon for directory submission.
+- Add `bun run plugin:package` to build the upload zip with files at its root.
+
+## nusus 0.8.2 - 2026-12-19
 
 - Extend the bundled discovery snapshot from 8,124 to 8,593 books with 469
   books from the metadata in Shamela's official public database download
@@ -21,17 +28,10 @@ Entries without a verified npm release are marked as repository history.
 - Hydrate author names for the new catalog author IDs from official
   `GET /author` (3,176 of 3,179 named).
 
-### nusus-mcp 0.3.2
+## nusus-mcp 0.3.2 - 2026-12-19
 
 - Ship alongside nusus 0.8.2 so fresh installs resolve the updated bundled
   catalog. No tool or API changes.
-
-### Nusus plugin 0.2.0
-
-- Prepare `mcp.json` and the `turath-research` skill for a future MCP
-  deployment. The plugin draft is not available to connect.
-- Add privacy, terms, and website URLs and a PNG icon for directory submission.
-- Add `bun run plugin:package` to build the upload zip with files at its root.
 
 ## nusus 0.8.1 - 2026-12-05
 
