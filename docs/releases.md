@@ -1,6 +1,6 @@
 # Coordinated npm release
 
-The release candidates are `nusus 0.9.0` and `nusus-mcp 0.4.0`. MCP requires `nusus ^0.9.0`. The plugin is independently versioned at 0.2.0. npm publication, hosted deployment, and plugin submission are separate steps.
+`nusus 0.9.0` and `nusus-mcp 0.4.0` were published on 2026-12-27. MCP requires `nusus ^0.9.0`. The plugin is independently versioned at 0.2.0. npm publication, hosted deployment, and plugin submission are separate steps.
 
 The previous releases, `nusus 0.8.2` and `nusus-mcp 0.3.2`, were published on 2026-12-19. Their npm registry tarballs matched the tested artifacts.
 

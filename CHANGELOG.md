@@ -11,7 +11,14 @@ Entries without a verified npm release are marked as repository history.
 
 ## Unreleased
 
-### nusus 0.9.0
+### Nusus plugin 0.2.0
+
+- Prepare `mcp.json` and the `turath-research` skill for a future MCP
+  deployment. The plugin draft is not available to connect.
+- Add privacy, terms, and website URLs and a PNG icon for directory submission.
+- Add `bun run plugin:package` to build the upload zip with files at its root.
+
+## nusus 0.9.0 - 2026-12-27
 
 - Match offline find-books and find-authors for a ta marbuta typed as ha
   and a single waw typed for the waw after hamza on waw, only when stricter
@@ -29,20 +36,13 @@ Entries without a verified npm release are marked as repository history.
   failures use the JSON error contract with exit 3.
 - Fill get-book author and category names from the bundled catalog.
 
-### nusus-mcp 0.4.0
+## nusus-mcp 0.4.0 - 2026-12-27
 
 - Require nusus ^0.9.0.
 - Add `limit` to search and `maxCharsPerPassage` to search, get_pages, and
   get_context, with truncation reporting matching the CLI.
 - Accept positive safe integers and their decimal strings as IDs. Reject
   unknown tool arguments with INVALID_ARGUMENT before calling Turath.
-
-### Nusus plugin 0.2.0
-
-- Prepare `mcp.json` and the `turath-research` skill for a future MCP
-  deployment. The plugin draft is not available to connect.
-- Add privacy, terms, and website URLs and a PNG icon for directory submission.
-- Add `bun run plugin:package` to build the upload zip with files at its root.
 
 ## nusus 0.8.2 - 2026-12-19
 
