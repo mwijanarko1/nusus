@@ -81,18 +81,20 @@ On first setup or if a documented tool is missing, run `npm view nusus-mcp versi
 | `find_authors` | Find authors offline. Required `query`; optional `limit`. |
 | `list_categories` | List subject categories offline. No arguments. |
 | `catalog_info` | Offline catalog snapshot date and counts. No arguments. |
-| `search` | One page of live search hits. Required `query`; optional `bookId`, `authorId`, `categoryId`, `page`, `sort` (`relevance` or `page`). |
+| `search` | One page of live search hits. Required `query`; optional `bookId`, `authorId`, `categoryId`, `page`, `sort` (`relevance` or `page`), `limit` for the first N hits on that page, and `maxCharsPerPassage`. |
 | `retrieve` | Retrieve bounded, citable passages. Required `query`; optional `bookId`, `authorId`, `categoryId`, `maxPassages`, `maxCharsPerPassage`, `pagesBefore`, `pagesAfter`. |
 | `get_page` | Get one internal Turath page. Required `bookId`, `pageId`. |
-| `get_pages` | Get a contiguous internal page range (max 20). Required `bookId`, `from`, `to`. |
-| `get_context` | Get an internal Turath page with adjacent context. Required `bookId`, `pageId`; optional `pagesBefore`, `pagesAfter`. |
+| `get_pages` | Get a contiguous internal page range (max 20). Required `bookId`, `from`, `to`; optional `maxCharsPerPassage` (per page). |
+| `get_context` | Get an internal Turath page with adjacent context. Required `bookId`, `pageId`; optional `pagesBefore`, `pagesAfter`, `maxCharsPerPassage` (combined text, keeps the requested page). |
 | `get_book` | Get book metadata and table of contents. Required `bookId`. |
 | `find_toc` | Find table-of-contents headings by title substring. Required `query`, `bookId`; optional `limit`. |
 | `get_author` | Get author metadata. Required `authorId`. |
 
+`maxCharsPerPassage` (1-20000) is off unless passed for `search`, `get_pages`, and `get_context`. A cut passage reports `truncation: { offset, originalLength }` (UTF-16 units) and omits `snippet`; URLs and citations are unchanged. It limits the result size, not upstream requests.
+
 All tools are read-only. Numeric limits match the CLI (for example `limit` ≤ 100, `maxPassages` ≤ 20).
 
-Each live search filter accepts at most one ID. `pageId` is Turath's internal page ID, not the printed page.
+Each live search filter accepts at most one ID. `bookId`, `authorId`, `categoryId`, and `pageId` accept positive safe integers and their decimal strings. `pageId` refers to Turath's internal page. Page and context tools return full text unless you pass `maxCharsPerPassage`.
 
 ## Errors and rate limits
 

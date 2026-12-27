@@ -186,6 +186,27 @@ describe("nusus-mcp stdio server", () => {
     expect(jsonArray(response.items).length).toBeGreaterThan(0);
   });
 
+  test("search accepts a copied book ID and can bound the returned page", async () => {
+    const result = await legacyClient.callTool({ name: "search", arguments: { query: "الإسلام", bookId: "147927", limit: 1 } });
+    expect(result.isError).not.toBe(true);
+    const content = result.content[0];
+    if (content?.type !== "text") throw new Error("Expected text tool content");
+    const response = jsonObject(JSON.parse(content.text));
+    expect(response.totalMatches).toBe(14);
+    expect(jsonArray(response.items)).toHaveLength(1);
+  });
+
+  test("rejects a misspelled search scope instead of searching across books", async () => {
+    const result = await legacyClient.callTool({ name: "search", arguments: { query: "الإسلام", book_id: 147927 } });
+    expect(result.isError).toBe(true);
+    const content = result.content[0];
+    if (content?.type !== "text") throw new Error("Expected text tool content");
+    expect(jsonObject(JSON.parse(content.text))).toEqual({
+      code: "INVALID_ARGUMENT",
+      message: "Unknown argument for search: book_id",
+    });
+  });
+
   test("bounds get_pages spans like the CLI", async () => {
     const result = await legacyClient.callTool({ name: "get_pages", arguments: { bookId: 147927, from: 1, to: 21 } });
     expect(result.isError).toBe(true);

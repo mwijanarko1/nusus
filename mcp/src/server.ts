@@ -2,13 +2,14 @@ import { Server, type Tool } from "@modelcontextprotocol/server";
 import { NususError } from "nusus";
 import type { Author, Book, CatalogMetadata, Category, Passage, RetrievedContext, SearchPage } from "nusus";
 import { createTurathClient, type TurathClientOptions } from "nusus/turath";
+import { boundPassage } from "./bound.js";
 
 export const SERVER_VERSION = "0.3.2";
 
 type JsonInput = string | number | boolean | null | JsonInput[] | { [key: string]: JsonInput };
 
 const isInteger = (value: JsonInput): value is number =>
-  typeof value === "number" && Number.isInteger(value);
+  typeof value === "number" && Number.isSafeInteger(value);
 const isString = (value: JsonInput): value is string => typeof value === "string";
 
 type Arguments = {
@@ -29,6 +30,7 @@ type Arguments = {
 };
 
 type ArgumentKey = keyof Arguments;
+type IdKey = "bookId" | "authorId" | "categoryId" | "pageId";
 
 const MAX_LIMIT = 100;
 const MAX_PASSAGES = 20;
@@ -36,6 +38,14 @@ const MAX_CHARS_PER_PASSAGE = 20_000;
 const MAX_RETRIEVE_CONTEXT_PAGES = 2;
 const MAX_CONTEXT_PAGES = 3;
 const MAX_PAGE_SPAN = 20;
+const DECIMAL_ID = "^[1-9][0-9]*$";
+const decimalId = new RegExp(DECIMAL_ID);
+const idSchema = {
+  type: ["integer", "string"],
+  minimum: 1,
+  maximum: Number.MAX_SAFE_INTEGER,
+  pattern: DECIMAL_ID,
+};
 
 const integerArgument = (args: Arguments, key: ArgumentKey, min: number, max?: number): number | undefined => {
   const value = args[key];
@@ -49,9 +59,23 @@ const integerArgument = (args: Arguments, key: ArgumentKey, min: number, max?: n
 const positiveInteger = (args: Arguments, key: ArgumentKey, max?: number) => integerArgument(args, key, 1, max);
 const nonNegativeInteger = (args: Arguments, key: ArgumentKey, max?: number) => integerArgument(args, key, 0, max);
 
-const requiredPositiveInteger = (args: Arguments, key: ArgumentKey): number => {
+const requiredPositiveInteger = (args: Arguments, key: "from" | "to"): number => {
   const value = positiveInteger(args, key);
   if (value === undefined) throw new NususError("INVALID_ARGUMENT", `${key} must be a positive integer`);
+  return value;
+};
+
+const optionalId = (args: Arguments, key: IdKey): number | undefined => {
+  const input = args[key];
+  if (input === undefined) return undefined;
+  const value = isString(input) && decimalId.test(input) ? Number(input) : input;
+  if (!isInteger(value) || value < 1) throw new NususError("INVALID_ARGUMENT", `${key} must be a positive integer or its decimal string`);
+  return value;
+};
+
+const requiredId = (args: Arguments, key: IdKey): number => {
+  const value = optionalId(args, key);
+  if (value === undefined) throw new NususError("INVALID_ARGUMENT", `${key} is required`);
   return value;
 };
 
@@ -62,9 +86,9 @@ const stringArgument = (args: Arguments, key: ArgumentKey): string => {
 };
 
 const liveScope = (args: Arguments) => {
-  const bookId = positiveInteger(args, "bookId");
-  const authorId = positiveInteger(args, "authorId");
-  const categoryId = positiveInteger(args, "categoryId");
+  const bookId = optionalId(args, "bookId");
+  const authorId = optionalId(args, "authorId");
+  const categoryId = optionalId(args, "categoryId");
   return {
     bookIds: bookId === undefined ? undefined : [bookId],
     authorIds: authorId === undefined ? undefined : [authorId],
@@ -72,13 +96,20 @@ const liveScope = (args: Arguments) => {
   };
 };
 
+const textBudget = (scope: string) => ({
+  type: "integer",
+  minimum: 1,
+  maximum: MAX_CHARS_PER_PASSAGE,
+  description: `Cap ${scope}. A cut passage reports truncation.offset and truncation.originalLength. Omit for full text.`,
+});
+
 const offline = { readOnlyHint: true, openWorldHint: false, destructiveHint: false, idempotentHint: true };
 const live = { readOnlyHint: true, openWorldHint: true, destructiveHint: false, idempotentHint: true };
 
 const scopeProperties = {
-  bookId: { type: "integer", minimum: 1, description: "Restrict to one Turath book ID." },
-  authorId: { type: "integer", minimum: 1, description: "Restrict to one Turath author ID." },
-  categoryId: { type: "integer", minimum: 1, description: "Restrict to one Turath category ID." },
+  bookId: { ...idSchema, description: "Restrict to one Turath book ID." },
+  authorId: { ...idSchema, description: "Restrict to one Turath author ID." },
+  categoryId: { ...idSchema, description: "Restrict to one Turath category ID." },
 };
 
 const tools: Tool[] = [
@@ -91,8 +122,8 @@ const tools: Tool[] = [
       type: "object",
       properties: {
         query: { type: "string", description: "Title query; may be empty when authorId or categoryId is provided." },
-        authorId: { type: "integer", minimum: 1 },
-        categoryId: { type: "integer", minimum: 1 },
+        authorId: idSchema,
+        categoryId: idSchema,
         limit: { type: "integer", minimum: 1, maximum: MAX_LIMIT },
       },
       required: ["query"],
@@ -139,7 +170,9 @@ const tools: Tool[] = [
         query: { type: "string", minLength: 1 },
         ...scopeProperties,
         page: { type: "integer", minimum: 1, description: "Result page, default 1." },
+        limit: { type: "integer", minimum: 1, maximum: MAX_LIMIT, description: "Return the first N hits on this upstream page. Omit to browse the full page." },
         sort: { type: "string", enum: ["relevance", "page"], description: "relevance (default) or page order." },
+        maxCharsPerPassage: textBudget("each hit's text, keeping the match"),
       },
       required: ["query"],
       additionalProperties: false,
@@ -172,8 +205,8 @@ const tools: Tool[] = [
     inputSchema: {
       type: "object",
       properties: {
-        bookId: { type: "integer", minimum: 1 },
-        pageId: { type: "integer", minimum: 1 },
+        bookId: idSchema,
+        pageId: idSchema,
       },
       required: ["bookId", "pageId"],
       additionalProperties: false,
@@ -182,14 +215,15 @@ const tools: Tool[] = [
   {
     name: "get_pages",
     title: "Get page range",
-    description: `Get a contiguous range of Turath internal pages (at most ${MAX_PAGE_SPAN}). from/to are internal page IDs, not printed pages.`,
+    description: `Read full text for up to ${MAX_PAGE_SPAN} consecutive Turath internal pages. For a single page use get_page.`,
     annotations: live,
     inputSchema: {
       type: "object",
       properties: {
-        bookId: { type: "integer", minimum: 1 },
+        bookId: idSchema,
         from: { type: "integer", minimum: 1 },
         to: { type: "integer", minimum: 1 },
+        maxCharsPerPassage: textBudget("each page's text"),
       },
       required: ["bookId", "from", "to"],
       additionalProperties: false,
@@ -198,15 +232,16 @@ const tools: Tool[] = [
   {
     name: "get_context",
     title: "Get page with context",
-    description: "Get one Turath page with optional adjacent pages. pageId is Turath's internal page ID, not the printed page.",
+    description: "Read the full text of a Turath internal page and any requested adjacent pages. Keep the page radius small for targeted reading.",
     annotations: live,
     inputSchema: {
       type: "object",
       properties: {
-        bookId: { type: "integer", minimum: 1 },
-        pageId: { type: "integer", minimum: 1 },
+        bookId: idSchema,
+        pageId: idSchema,
         pagesBefore: { type: "integer", minimum: 0, maximum: MAX_CONTEXT_PAGES },
         pagesAfter: { type: "integer", minimum: 0, maximum: MAX_CONTEXT_PAGES },
+        maxCharsPerPassage: textBudget("the combined text, keeping the requested page"),
       },
       required: ["bookId", "pageId"],
       additionalProperties: false,
@@ -219,7 +254,7 @@ const tools: Tool[] = [
     annotations: live,
     inputSchema: {
       type: "object",
-      properties: { bookId: { type: "integer", minimum: 1 } },
+      properties: { bookId: idSchema },
       required: ["bookId"],
       additionalProperties: false,
     },
@@ -233,7 +268,7 @@ const tools: Tool[] = [
       type: "object",
       properties: {
         query: { type: "string", minLength: 1 },
-        bookId: { type: "integer", minimum: 1 },
+        bookId: idSchema,
         limit: { type: "integer", minimum: 1, maximum: MAX_LIMIT },
       },
       required: ["query", "bookId"],
@@ -247,7 +282,7 @@ const tools: Tool[] = [
     annotations: live,
     inputSchema: {
       type: "object",
-      properties: { authorId: { type: "integer", minimum: 1 } },
+      properties: { authorId: idSchema },
       required: ["authorId"],
       additionalProperties: false,
     },
@@ -263,12 +298,17 @@ const jsonContent = (value: Jsonable, isError = false) => ({
   ...(isError && { isError: true }),
 });
 
+const bounder = (args: Arguments) => {
+  const maxChars = positiveInteger(args, "maxCharsPerPassage", MAX_CHARS_PER_PASSAGE);
+  return (passage: Passage) => maxChars === undefined ? passage : boundPassage(passage, maxChars);
+};
+
 const createRunTool = (turath: ReturnType<typeof createTurathClient>) =>
   async (name: string, args: Arguments): Promise<Jsonable> => {
     switch (name) {
       case "find_books": {
-        const authorId = positiveInteger(args, "authorId");
-        const categoryId = positiveInteger(args, "categoryId");
+        const authorId = optionalId(args, "authorId");
+        const categoryId = optionalId(args, "categoryId");
         return turath.findBooks(stringArgument(args, "query"), {
           authorIds: authorId === undefined ? undefined : [authorId],
           categoryIds: categoryId === undefined ? undefined : [categoryId],
@@ -286,11 +326,14 @@ const createRunTool = (turath: ReturnType<typeof createTurathClient>) =>
         if (sort !== undefined && sort !== "relevance" && sort !== "page") {
           throw new NususError("INVALID_ARGUMENT", "sort must be relevance or page");
         }
-        return turath.search(stringArgument(args, "query"), {
+        const limit = positiveInteger(args, "limit", MAX_LIMIT);
+        const bound = bounder(args);
+        const result = await turath.search(stringArgument(args, "query"), {
           ...liveScope(args),
           page: positiveInteger(args, "page"),
           ...(sort === "page" && { sort }),
         });
+        return { ...result, items: result.items.slice(0, limit).map(bound) };
       }
       case "retrieve": {
         const scope = liveScope(args);
@@ -303,7 +346,7 @@ const createRunTool = (turath: ReturnType<typeof createTurathClient>) =>
         });
       }
       case "get_page":
-        return turath.getPage(requiredPositiveInteger(args, "bookId"), requiredPositiveInteger(args, "pageId"));
+        return turath.getPage(requiredId(args, "bookId"), requiredId(args, "pageId"));
       case "get_pages": {
         const from = requiredPositiveInteger(args, "from");
         const to = requiredPositiveInteger(args, "to");
@@ -311,23 +354,26 @@ const createRunTool = (turath: ReturnType<typeof createTurathClient>) =>
         if (to - from + 1 > MAX_PAGE_SPAN) {
           throw new NususError("INVALID_ARGUMENT", `page span must be at most ${MAX_PAGE_SPAN}`);
         }
-        return turath.getPages(requiredPositiveInteger(args, "bookId"), { from, to });
+        const bound = bounder(args);
+        return (await turath.getPages(requiredId(args, "bookId"), { from, to })).map(bound);
       }
-      case "get_context":
-        return turath.getContextByPage(
-          requiredPositiveInteger(args, "bookId"),
-          requiredPositiveInteger(args, "pageId"),
+      case "get_context": {
+        const bound = bounder(args);
+        return bound(await turath.getContextByPage(
+          requiredId(args, "bookId"),
+          requiredId(args, "pageId"),
           {
             pagesBefore: nonNegativeInteger(args, "pagesBefore", MAX_CONTEXT_PAGES),
             pagesAfter: nonNegativeInteger(args, "pagesAfter", MAX_CONTEXT_PAGES),
           },
-        );
+        ));
+      }
       case "get_book":
-        return turath.getBook(requiredPositiveInteger(args, "bookId"));
+        return turath.getBook(requiredId(args, "bookId"));
       case "find_toc": {
         const query = stringArgument(args, "query");
         if (!query) throw new NususError("INVALID_ARGUMENT", "query must not be empty");
-        const bookId = requiredPositiveInteger(args, "bookId");
+        const bookId = requiredId(args, "bookId");
         const limit = positiveInteger(args, "limit", MAX_LIMIT) ?? 20;
         const book = await turath.getBook(bookId);
         return (book.toc ?? [])
@@ -341,7 +387,7 @@ const createRunTool = (turath: ReturnType<typeof createTurathClient>) =>
           }));
       }
       case "get_author":
-        return turath.getAuthor(requiredPositiveInteger(args, "authorId"));
+        return turath.getAuthor(requiredId(args, "authorId"));
       default:
         throw new NususError("INVALID_ARGUMENT", `Unknown tool: ${name}`);
     }
@@ -360,7 +406,15 @@ export const createServerFactory = (options: TurathClientOptions = {}) => {
     server.setRequestHandler("tools/list", async () => ({ tools: [...tools] }));
     server.setRequestHandler("tools/call", async (request) => {
       try {
-        return jsonContent(await runTool(request.params.name, request.params.arguments ?? {}));
+        const { name, arguments: args = {} } = request.params;
+        const tool = tools.find((candidate) => candidate.name === name);
+        if (!tool) throw new NususError("INVALID_ARGUMENT", `Unknown tool: ${name}`);
+        for (const key of Object.keys(args)) {
+          if (!Object.hasOwn(tool.inputSchema.properties ?? {}, key)) {
+            throw new NususError("INVALID_ARGUMENT", `Unknown argument for ${name}: ${key}`);
+          }
+        }
+        return jsonContent(await runTool(name, args));
       } catch (error) {
         if (error instanceof NususError) return jsonContent({ code: error.code, message: error.message }, true);
         const message = error instanceof Error ? error.message : "Unknown error";
