@@ -1,5 +1,6 @@
 import { NususError } from "../errors.js";
 import type { Author, Book, BookTocEntry, Passage } from "../models.js";
+import type { catalogAuthorSummary, catalogCategorySummary } from "./catalog.js";
 import { decoratePassage } from "./citations.js";
 import { parseMeta } from "./decode.js";
 import type { JsonValue } from "./json.js";
@@ -51,14 +52,19 @@ export const normalizeAuthor = (raw: RawAuthor): Author => ({
   raw,
 });
 
-export const normalizeBook = (raw: RawBook): Book => {
+type CatalogSummaries = {
+  catalogAuthorSummary: typeof catalogAuthorSummary;
+  catalogCategorySummary: typeof catalogCategorySummary;
+};
+
+export const normalizeBook = (raw: RawBook, catalog: CatalogSummaries): Book => {
   const indexes = extractIndexes(raw.indexes);
   return {
     provider: "turath",
     id: String(raw.meta.id),
     title: raw.meta.name,
-    ...(isNumber(raw.meta.author_id) && { author: { id: String(raw.meta.author_id) } }),
-    ...(isNumber(raw.meta.cat_id) && { category: { id: String(raw.meta.cat_id) } }),
+    ...(isNumber(raw.meta.author_id) && { author: catalog.catalogAuthorSummary(raw.meta.author_id) }),
+    ...(isNumber(raw.meta.cat_id) && { category: catalog.catalogCategorySummary(raw.meta.cat_id) }),
     ...(isString(raw.meta.info) && { description: raw.meta.info }),
     ...(Boolean(raw.meta.pdf_links) && { hasPdf: true }),
     ...indexes,

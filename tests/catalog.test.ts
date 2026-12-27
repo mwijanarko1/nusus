@@ -45,6 +45,13 @@ describe("catalog metadata and authors", () => {
     expect(withAuthor?.author?.name).toBe("النووي");
   });
 
+  test("offline discovery falls back to ta marbuta spelling only when stricter matches are absent", () => {
+    expect(findCatalogBooks("الاربعون النوويه")).toEqual(findCatalogBooks("الأربعون النووية"));
+    expect(findCatalogAuthors("ابن تيميه")).toEqual(findCatalogAuthors("ابن تيمية"));
+    expect(findCatalogAuthors("ابن تيمية").map(({ id }) => id)).toEqual(["54"]);
+    expect(findCatalogBooks("الاربعون النوويه", { authorIds: [1] })).toEqual([]);
+  });
+
   test("findBooks supports author/category filters without a title query", () => {
     const byAuthor = findCatalogBooks("", { authorIds: [44], limit: 5 });
     expect(byAuthor.length).toBeGreaterThan(0);

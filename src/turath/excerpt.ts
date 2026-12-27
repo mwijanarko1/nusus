@@ -1,4 +1,7 @@
-/** Pure match-window excerpting for retrieve(); no transport/catalog deps. */
+/** Pure match-window excerpting for retrieve() and opt-in output budgets; no transport/catalog deps. */
+import type { Passage, PassageSegment } from "../models.js";
+import { isRecord } from "./decode.js";
+import type { JsonValue } from "./json.js";
 
 type FoldedText = { folded: string; map: number[] };
 type TextWindow = { text: string; offset: number };
@@ -169,4 +172,51 @@ export const boundText = (
   }
 
   return { text: truncatePrefix(text, maxChars), offset: 0, truncated: true, truncation: "prefix" };
+};
+
+/** Clips context segments to the `[offset, offset + length)` slice and rebases their offsets. */
+export const clipSegments = (
+  segments: PassageSegment[] | undefined,
+  offset: number,
+  length: number,
+): PassageSegment[] | undefined =>
+  segments?.flatMap((segment) => {
+    const start = Math.max(segment.start, offset);
+    const end = Math.min(segment.end, offset + length);
+    return start < end ? [{ ...segment, start: start - offset, end: end - offset }] : [];
+  });
+
+export type BoundedPassage = Passage & {
+  /** Set only when text was cut. Both values count UTF-16 code units of the full text. */
+  truncation?: { offset: number; originalLength: number };
+};
+
+const isString = (value: JsonValue): value is string => typeof value === "string";
+
+const rawSnippet = (raw: JsonValue): string | undefined =>
+  isRecord(raw) && isString(raw.snip) ? raw.snip : undefined;
+
+/**
+ * Applies an output budget to one passage and drops `raw`. A multi-page context keeps the requested
+ * page in the window; a search hit keeps its match. The snippet is dropped when text is cut, so it
+ * cannot carry text past the budget.
+ */
+export const boundPassage = (passage: Passage, maxChars: number): BoundedPassage => {
+  const { raw, snippet, ...rest } = passage;
+  const { text, segments } = passage;
+  if (text.length <= maxChars) {
+    return snippet !== undefined && snippet.length <= maxChars ? { ...rest, snippet } : rest;
+  }
+  const center = segments?.find((segment) => segment.location.internalPage === passage.location.internalPage);
+  // SAFETY: Passage.raw is only ever set from a decoded Turath JSON response.
+  const window = center
+    ? windowAround(text, center.start, center.end - center.start, maxChars)
+    : boundText(text, maxChars, rawSnippet((raw ?? null) as JsonValue) ?? snippet);
+  const clipped = clipSegments(segments, window.offset, window.text.length);
+  return {
+    ...rest,
+    text: window.text,
+    ...(clipped && { segments: clipped }),
+    truncation: { offset: window.offset, originalLength: text.length },
+  };
 };

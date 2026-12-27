@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, mock, test } from "bun:test";
 import { NususError } from "../src/errors.js";
 import { createTurathClient } from "../src/turath/client.js";
 import { decodeAuthor, type JsonValue } from "../src/turath/decode.js";
@@ -35,7 +35,8 @@ describe("Turath client", () => {
 
     expect(normalizedAuthor.name).toBe("النووي");
     expect(normalizedBook.title).toBe("الأربعون النووية مع زيادات ابن رجب");
-    expect(normalizedBook.author?.id).toBe("44");
+    expect(normalizedBook.author).toEqual({ id: "44", name: "النووي" });
+    expect(normalizedBook.category).toEqual({ id: "6", title: "كتب السنة" });
     expect(normalizedBook.toc?.[0]).toMatchObject({ title: "تقديم مصطفى العدوي", level: 1, page: 2 });
     expect(normalizedBook.volumes).toEqual(["1"]);
     expect(normalizedPage.headings).toContain("الحديث الأول: [الأعمال بالنيات]");
@@ -361,6 +362,15 @@ describe("retrieve context and provenance", () => {
     expect(pagesRequested.sort()).toEqual(["4", "5", "6"]);
   });
 
+  test("rejects a context range outside the safe page ID range before fetching", async () => {
+    const fetch = mock(async () => Response.json({}));
+    const byPage = createTurathClient({ fetch });
+
+    await expect(byPage.getContextByPage(3, Number.MAX_SAFE_INTEGER, { pagesAfter: 1 }))
+      .rejects.toMatchObject({ code: "INVALID_ARGUMENT" });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   test("includes adjacent pages only when requested", async () => {
     const pages: string[] = [];
     const adjacent = createTurathClient({
@@ -638,13 +648,13 @@ describe("ignores malformed optional fields as baseline did", () => {
     const client = createTurathClient({
       fetch: async () =>
         Response.json({
-          meta: { id: 1, name: "كتاب", author_id: 44, cat_id: 6, info: "وصف" },
+          meta: { id: 1, name: "كتاب", author_id: 999999, cat_id: 999999, info: "وصف" },
           indexes: { volumes: ["1", "2"] },
         }),
     });
     const book = await client.getBook(1);
-    expect(book.author).toEqual({ id: "44" });
-    expect(book.category).toEqual({ id: "6" });
+    expect(book.author).toEqual({ id: "999999" });
+    expect(book.category).toEqual({ id: "999999" });
     expect(book.description).toBe("وصف");
     expect(book.volumes).toEqual(["1", "2"]);
   });
