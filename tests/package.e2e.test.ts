@@ -6,6 +6,8 @@ import path from "node:path";
 import { createInterface } from "node:readline";
 
 const root = path.resolve(import.meta.dir, "..");
+const sdkManifest: { version: string } = await Bun.file(path.join(root, "package.json")).json();
+const mcpManifest: { version: string; dependencies: { nusus: string } } = await Bun.file(path.join(root, "mcp", "package.json")).json();
 let consumer: string;
 let sdkPackage: { version: string; files: string[] };
 let mcpPackage: { version: string; dependencies: { nusus: string } };
@@ -33,8 +35,8 @@ beforeAll(async () => {
   let sdkPath: string;
   let mcpPath: string;
   if (artifactDir) {
-    sdkPath = path.resolve(root, artifactDir, "nusus-0.8.2.tgz");
-    mcpPath = path.resolve(root, artifactDir, "nusus-mcp-0.3.2.tgz");
+    sdkPath = path.resolve(root, artifactDir, `nusus-${sdkManifest.version}.tgz`);
+    mcpPath = path.resolve(root, artifactDir, `nusus-mcp-${mcpManifest.version}.tgz`);
   } else {
     const sdkOutput = await command(root, "npm", ["pack", "--json", "--pack-destination", consumer]);
     const sdk = JSON.parse(sdkOutput.slice(sdkOutput.indexOf("[")))[0];
@@ -68,9 +70,9 @@ test("packed SDK includes the reusable skill and changelog, not private release 
 });
 
 test("packed SDK and CLI expose the approved version and request-policy flags under Node", async () => {
-  expect(sdkPackage.version).toBe("0.8.2");
+  expect(sdkPackage.version).toBe(sdkManifest.version);
   const entry = path.join(consumer, "node_modules/nusus/scripts/search.mjs");
-  expect((await command(consumer, "node", [entry, "--version"])).trim()).toBe("0.8.2");
+  expect((await command(consumer, "node", [entry, "--version"])).trim()).toBe(sdkManifest.version);
   const help = await command(consumer, "node", [entry, "--help"]);
   for (const flag of ["--retry", "--retry-delay", "--max-retry-delay", "--concurrency", "--min-request-interval"]) {
     expect(help).toContain(flag);
@@ -94,8 +96,8 @@ type RpcParameters =
   | Record<string, never>;
 
 test("packed MCP runs under Node, exposes twelve tools and uses the corrected SDK", async () => {
-  expect(mcpPackage.version).toBe("0.3.2");
-  expect(mcpPackage.dependencies.nusus).toBe("^0.8.0");
+  expect(mcpPackage.version).toBe(mcpManifest.version);
+  expect(mcpPackage.dependencies.nusus).toBe(mcpManifest.dependencies.nusus);
   const upstream = Bun.serve({
     port: 0,
     fetch: () => Response.json({ data: [], count: 0, error: "rate_limit_exceeded" }),
@@ -129,7 +131,7 @@ test("packed MCP runs under Node, exposes twelve tools and uses the corrected SD
   });
   try {
     const init = await request("initialize", { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "packed-release-check", version: "1.0.0" } });
-    expect(init.serverInfo?.version).toBe("0.3.2");
+    expect(init.serverInfo?.version).toBe(mcpManifest.version);
     child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" })}\n`);
     const tools = await request("tools/list", {});
     expect(tools.tools?.map((tool) => tool.name).sort()).toEqual([

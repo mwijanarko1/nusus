@@ -7,7 +7,7 @@ description: Search and cite classical Islamic and Arabic texts through a connec
 
 This plugin draft requires a deployed MCP endpoint. Nusus does not currently provide one. Local MCP, the CLI, and the SDK are separate options described in the [interface comparison](https://github.com/mwijanarko1/nusus#which-interface-do-i-need); the plugin does not expose them. If the connection or a tool is missing, state that plainly. Never present memory as a retrieved source, and never invent passages, page numbers or links.
 
-The twelve-tool interface is provided by `nusus-mcp 0.3.0`. If connected to a deployment, inspect its actual tool list. SDK/CLI retry options are not MCP tool arguments.
+This skill describes the twelve-tool interface in `nusus-mcp 0.4.0`. Inspect the connected tool list before passing newer options. SDK/CLI retry options are not MCP tool arguments.
 
 ## Tools
 
@@ -21,15 +21,15 @@ Offline catalog, with no live request:
 Live Turath:
 
 - `retrieve`: bounded passages with citations. Use `query` and optional `bookId`, `authorId`, `categoryId`, `maxPassages`, `maxCharsPerPassage`, `pagesBefore`, `pagesAfter`.
-- `search`: browse a result page with `query`, optional single-ID filters, `page`, and `sort` (`relevance` or `page`).
+- `search`: browse a result page with `query`, optional single-ID filters, `page`, `limit`, `maxCharsPerPassage`, and `sort` (`relevance` or `page`).
 - `get_page`: `bookId`, `pageId`.
-- `get_pages`: `bookId`, `from`, `to`, at most 20 pages.
-- `get_context`: `bookId`, `pageId`, optional `pagesBefore`, `pagesAfter`.
+- `get_pages`: `bookId`, `from`, `to`, at most 20 pages, optional `maxCharsPerPassage`.
+- `get_context`: `bookId`, `pageId`, optional `pagesBefore`, `pagesAfter`, `maxCharsPerPassage`.
 - `get_book`: metadata and TOC for `bookId`.
 - `find_toc`: heading substring `query` within `bookId`, optionally `limit`.
 - `get_author`: metadata for `authorId`.
 
-All tools are read-only. IDs are positive integers. `limit` is at most 100, `maxPassages` at most 20, and `maxCharsPerPassage` at most 20000. Retrieval permits at most two context pages on either side; `get_context` permits three.
+All tools are read-only. Book, author, category and single-page IDs accept positive safe integers and their decimal strings. `limit` is at most 100, `maxPassages` at most 20, and `maxCharsPerPassage` at most 20000. Retrieval permits at most two context pages on either side, and `get_context` permits three.
 
 ## Errors and cooldowns
 

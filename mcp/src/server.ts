@@ -4,7 +4,7 @@ import type { Author, Book, CatalogMetadata, Category, Passage, RetrievedContext
 import { createTurathClient, type TurathClientOptions } from "nusus/turath";
 import { boundPassage } from "./bound.js";
 
-export const SERVER_VERSION = "0.3.2";
+export const SERVER_VERSION = "0.4.0";
 
 type JsonInput = string | number | boolean | null | JsonInput[] | { [key: string]: JsonInput };
 

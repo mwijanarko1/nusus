@@ -15,10 +15,15 @@ jobs:
         with:
           bun-version: latest
       - run: bun install --frozen-lockfile
-      # tests/package.e2e.test.ts packs nusus-mcp; its prepack tsc build needs mcp/ dependencies.
-      - run: bun install --frozen-lockfile
+      - run: npm pack --pack-destination "$RUNNER_TEMP"
+      - name: Install MCP dependencies with the packed SDK
         working-directory: mcp
-      # CLI bin imports dist/; tests also self-build when dist is missing.
-      - run: bun run build
+        run: |
+          sdk_version=$(node -p 'require("../package.json").version')
+          npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund "$RUNNER_TEMP/nusus-$sdk_version.tgz"
+      - run: npm pack --pack-destination "$RUNNER_TEMP"
+        working-directory: mcp
       - run: bun run test
+        env:
+          NUSUS_PACKAGE_ARTIFACT_DIR: ${{ runner.temp }}
       - run: bun run typecheck

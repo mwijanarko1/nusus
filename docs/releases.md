@@ -1,25 +1,34 @@
 # Coordinated npm release
 
-`nusus 0.8.2` and `nusus-mcp 0.3.2` were published on 2026-12-19. The npm registry tarballs matched the tested artifacts. MCP depends on `nusus ^0.8.0`. The plugin is independently versioned at 0.2.0. npm publication, hosted deployment, and plugin submission are separate steps.
+The release candidates are `nusus 0.9.0` and `nusus-mcp 0.4.0`. MCP requires `nusus ^0.9.0`. The plugin is independently versioned at 0.2.0. npm publication, hosted deployment, and plugin submission are separate steps.
 
-The previous releases, `nusus 0.8.1` and `nusus-mcp 0.3.1`, were published on 2026-12-05.
+The previous releases, `nusus 0.8.2` and `nusus-mcp 0.3.2`, were published on 2026-12-19. Their npm registry tarballs matched the tested artifacts.
 
 ## Local verification
 
-Use Node.js 20+ and Bun. Run builds, suites and typechecks sequentially in one checkout. Preserve any unrelated worktree changes.
+Use Node.js 20+ and Bun. Build the SDK tarball first, install it as the MCP development dependency without saving it, and then build the MCP tarball. CI follows the same order.
 
 ```bash
-bun run test
-bun run typecheck
-bun run pack:check
+bun install --frozen-lockfile
+release_dir="$PWD/.cache/release"
+mkdir -p "$release_dir"
+sdk_version=$(node -p 'require("./package.json").version')
+npm pack --pack-destination "$release_dir"
+(
+  cd mcp
+  npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund "$release_dir/nusus-$sdk_version.tgz"
+  npm pack --pack-destination "$release_dir"
+)
 
-# Both actual tarballs installed together, Node SDK/CLI and packed MCP
-bun run test:package
-
-# Packs and installs the local SDK without saving a file dependency
-cd mcp
-bun test tests/server.test.ts
+NUSUS_PACKAGE_ARTIFACT_DIR="$release_dir" bun run test
+bun run lint
 bun run typecheck
+
+(
+  cd mcp
+  bun test tests/server.test.ts
+  bun run typecheck
+)
 ```
 
 The reusable research skill and changelog must ship in the SDK tarball. Tarballs must not include `.pstack`, `.cache`, tests, Worker source, plugin submission notes, credentials or local tarball dependencies. Verify both package manifests and the MCP handshake version. Use `npm pack --json` or `npm pack --dry-run --json` to inspect contents; both package `prepack` scripts build their own `dist` output.
@@ -34,7 +43,7 @@ Validate both research skills with the skill validator. The general copy is `doc
 
 Before publishing an SDK, do not expect its new version to resolve from the registry. After publication, Bun's global `minimumReleaseAge = 604800` can still reject an SDK less than seven days old. Do not disable the gate for application dependency verification.
 
-Use the actual local SDK tarball for same-day verification. The existing MCP E2E packs it and installs with `--no-save`, so the publication manifest keeps `nusus ^0.8.0`. Never publish `file:..`, a local tarball path or an override that points into the maintainer's checkout. The Bun lock keeps the compatible published `nusus 0.8.0` until `0.8.2` can be resolved through the registry under the age policy. The MCP npm tarball does not contain the Bun lock.
+Use the local SDK tarball for development, CI, and same-day verification. The release manifest keeps the registry range `nusus ^0.9.0`. Refresh `mcp/bun.lock` with `bun install` after the new SDK is available under the age policy. Use the local tarball setup until the lock is refreshed. The npm tarball excludes the lock and any local dependency override.
 
 A user-approved CLI update is separate from dependency verification. Confirm which installation supplies `nusus` before updating it.
 

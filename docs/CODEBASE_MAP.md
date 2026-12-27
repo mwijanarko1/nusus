@@ -1,5 +1,5 @@
 ---
-release_target: "nusus 0.8.2 / nusus-mcp 0.3.2"
+release_target: "nusus 0.9.0 / nusus-mcp 0.4.0"
 ---
 
 # Codebase map
@@ -18,7 +18,7 @@ All interfaces retrieve and cite sources. They do not rank madhhabs, issue fatwa
 Application / CLI / MCP tools
              |
              v
-    src/turath/client.ts
+    src/turath/client.ts / live.ts
       |              |
       v              v
  offline catalog   src/transport.ts
@@ -43,7 +43,8 @@ MCP HTTP  --> worker/src/index.ts --> mcp/src/http.ts --> same factory
 | `src/errors.ts` | `NususError`, codes, status, URL and optional `retryAfter` seconds |
 | `src/transport.ts` | Fetch, per-attempt timeout, JSON/error parsing and retry policy |
 | `src/scheduler.ts` | Client-local concurrency, pacing, shared cooldown and probe queue |
-| `src/turath/client.ts` | Public retrieval API, search variants, contexts and page deduplication |
+| `src/turath/client.ts` | Public client composition: live retrieval plus offline catalog methods |
+| `src/turath/live.ts` | Live Turath calls: author, book, page, search planning and contexts |
 | `src/turath/decode.ts` | Endpoint response validation and encoded metadata parsing |
 | `src/turath/normalize.ts` | Public models, plain text and TOC normalization |
 | `src/turath/citations.ts` | Citations, locators, primary Turath and alternate Shamela links |
@@ -52,7 +53,7 @@ MCP HTTP  --> worker/src/index.ts --> mcp/src/http.ts --> same factory
 | `src/turath/catalog-data.ts` | Bundled book/category snapshot |
 | `src/turath/catalog-authors.ts` | Names verified through official `GET /author` |
 | `src/turath/index.ts` | `nusus/turath` public entry |
-| `scripts/search.mjs` | CLI parsing, request-policy flags, JSONL/text output and errors |
+| `scripts/search.mjs` | CLI parsing, lazy SDK loading, request-policy flags, caps and streaming, JSONL/text output and errors |
 | `scripts/refresh-catalog.mjs` | Official-only, resumable catalog tooling |
 | `tests/rate-limit.e2e.test.ts` | CLI E2E and public SDK HTTP concurrency/cancellation regressions |
 | `tests/package.e2e.test.ts` | Actual tarball install and Node CLI/MCP smoke checks |
@@ -62,6 +63,7 @@ MCP HTTP  --> worker/src/index.ts --> mcp/src/http.ts --> same factory
 | `mcp/package.json` | Independent MCP package, version and SDK dependency |
 | `mcp/src/index.ts` | Stdio transport entry |
 | `mcp/src/server.ts` | Twelve-tool schemas, SDK dispatch and server version |
+| `mcp/src/bound.ts` | MCP-only result bounding: caps, truncation info and snippet removal |
 | `mcp/src/http.ts` | Web-standard streamable HTTP handler |
 | `mcp/tests/server.test.ts` | Packed local SDK setup, legacy/modern stdio and HTTP checks |
 | `worker/` | HTTP MCP entry, rate limiter and policy pages for a future deployment |
@@ -88,7 +90,7 @@ MCP tools are `find_books`, `find_authors`, `list_categories`, `catalog_info`, `
 
 - Root and `mcp/` are independent packages. Both build through `prepack`.
 - SDK allowlist: built `dist`, CLI script, reusable skill, changelog, README and license. No private task logs, Worker, plugin submission material or tests ship.
-- MCP allowlist: built `dist`, README and license. It depends on `nusus ^0.8.0` for this release.
+- MCP allowlist: built `dist`, README and license. It depends on `nusus ^0.9.0` for this release.
 - Root package E2E installs both tarballs in an isolated consumer, exercises Node exports/CLI, handshakes with packed MCP and checks the rate-limit fix through a real local HTTP upstream.
 - MCP E2E packs and locally installs the root SDK before building. It does not require publishing first or disabling Bun's release-age gate.
 - Root and MCP suites/typechecks run sequentially in a worktree. See [the release guide](releases.md) for exact commands and dependency order.

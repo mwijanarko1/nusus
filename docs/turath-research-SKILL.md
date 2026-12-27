@@ -7,7 +7,7 @@ description: Search and cite classical Islamic and Arabic texts with Nusus MCP t
 
 Use the interface the user asks for. For agent research, use connected Nusus MCP tools if available, even if you also have shell access. If MCP is not connected, you can suggest local setup or use the CLI with existing shell access. Do not change the user's MCP settings without approval. Do not switch interfaces to retry a rate-limited request. Never claim that recalled or invented text came from Turath.
 
-This skill describes `nusus 0.8.0` and `nusus-mcp 0.3.0`. Older installations may lack request-policy flags or the full twelve-tool MCP set. Check `nusus --version`, CLI help, or the connected server's tool list before using them.
+This skill describes `nusus 0.9.0` and `nusus-mcp 0.4.0`. Check `nusus --version`, CLI help, or the connected server's tool list before using options that older installations may lack.
 
 On first setup, or when a documented tool or flag is missing, check for updates to the packages in use. With shell access, run `npm view nusus version` for CLI/SDK or `npm view nusus-mcp version` for local MCP. Compare with `nusus --version` for the CLI, `npm ls nusus` in the SDK project, or the connected MCP server version if the client shows it. If a newer version is available, tell the user the current and latest versions and ask if they want to update. If you can only see the registry version, report it and say you could not confirm whether an update is needed. If you cannot check npm, say so and offer the relevant command. Do not install upgrades or change version pins without approval. After an approved MCP update, restart or reconnect the client and check the tool list again. Skip update checks during routine research.
 
@@ -27,16 +27,16 @@ For clients that can launch a local stdio server, use Node.js 20+ and register c
 | `find_authors` | `query`, optionally `limit` |
 | `list_categories` | None |
 | `catalog_info` | None |
-| `search` | `query`, optionally `bookId`, `authorId`, `categoryId`, `page`, `sort` (`relevance` or `page`) |
+| `search` | `query`, optionally `bookId`, `authorId`, `categoryId`, `page`, `limit`, `maxCharsPerPassage`, `sort` (`relevance` or `page`) |
 | `retrieve` | `query`, optionally `bookId`, `authorId`, `categoryId`, `maxPassages`, `maxCharsPerPassage`, `pagesBefore`, `pagesAfter` |
 | `get_page` | `bookId`, `pageId` |
-| `get_pages` | `bookId`, `from`, `to` (at most 20 pages) |
-| `get_context` | `bookId`, `pageId`, optionally `pagesBefore`, `pagesAfter` |
+| `get_pages` | `bookId`, `from`, `to` (at most 20 pages), optionally `maxCharsPerPassage` |
+| `get_context` | `bookId`, `pageId`, optionally `pagesBefore`, `pagesAfter`, `maxCharsPerPassage` |
 | `get_book` | `bookId` |
 | `find_toc` | `query`, `bookId`, optionally `limit` |
 | `get_author` | `authorId` |
 
-All tools are read-only. IDs are positive integers. `limit` is at most 100, `maxPassages` at most 20, and `maxCharsPerPassage` at most 20000. Retrieval permits at most two neighboring pages on either side; `get_context` permits three.
+All tools are read-only. Book, author, category and single-page IDs accept positive safe integers and their decimal strings. `limit` is at most 100, `maxPassages` at most 20, and `maxCharsPerPassage` at most 20000. Retrieval permits at most two neighboring pages on either side, and `get_context` permits three.
 
 Tool results contain JSON text. Tool errors set `isError` and return `{ code, message }`; a failed call is not an empty search. The current MCP error payload does not include SDK `retryAfter`. On `RATE_LIMITED`, honor any stated cooldown. Otherwise report the limit and stop live calls instead of guessing a delay or immediately retrying. `INVALID_ARGUMENT` requires correcting the call. `ABORTED` is not permission to retry a cancelled operation. SDK/CLI request-policy options are not MCP tool arguments.
 
@@ -56,7 +56,7 @@ nusus list-categories
 nusus catalog
 
 # Live research
-nusus search "إنما الأعمال بالنيات" --book-id 147927
+nusus search "إنما الأعمال بالنيات" --book-id 147927 --limit 5 --format compact-jsonl
 nusus retrieve "النية في الصلاة" --max-passages 5 --max-chars 2000
 nusus get-page --book-id 147927 --page-id 5
 nusus get-pages --book-id 147927 --from 5 --to 7
@@ -66,7 +66,9 @@ nusus find-toc "الحديث الأول" --book-id 147927 --limit 10
 nusus get-author 44
 ```
 
-Stdout is JSONL by default. Each record has `type`; `--format text` changes stdout only. Errors remain JSON on stderr in every format. Exit codes: `0` success including zero hits, `1` usage or invalid arguments, `2` not found, `3` rate limit, HTTP, invalid response, timeout or internal failure. Never treat a nonzero exit as an empty search.
+Stdout is JSONL by default. Each record has `type`. For search, `--format compact-jsonl` keeps the passage text and citation fields with less repeated metadata. Errors remain JSON on stderr in every format. Exit code `0` means success, including zero hits. Exit code `1` means usage or invalid arguments, `2` means not found, and `3` covers rate limits, HTTP errors, invalid responses, timeouts or internal errors. Never treat a nonzero exit as an empty search.
+
+`--max-chars` caps search hits, each get-pages page, and the combined get-context text. A cut passage reports `truncation` and drops `snippet`. `--stream` on retrieve and get-pages prints meta first and keeps successful passages when others fail. Search does not stream.
 
 Discovery reports `returned`; live search/retrieval reports `totalMatches`. Other records include `passage`, `book`, `author`, `category`, `catalog` and `toc-entry`. Retain citations, URLs, locators and per-page `segments` when using context.
 
