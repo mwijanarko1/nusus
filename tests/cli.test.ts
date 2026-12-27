@@ -430,16 +430,33 @@ describe("nusus CLI", () => {
     if (existsSync(distDir)) renameSync(distDir, backup);
     try {
       expect(existsSync(path.join(distDir, "turath/index.js"))).toBe(false);
-      ensureDist();
       const result = await run(["--version"], {}, { jsonl: false });
       expect(result.code).toBe(0);
       expect(result.stdout.trim()).toBe(packageVersion);
       expect(result.stderr).toBe("");
+      const help = await run(["--help"], {}, { jsonl: false });
+      expect(help.code).toBe(0);
+      expect(help.stdout).toContain("find-books");
+      const unavailable = await run(["catalog"]);
+      expect(unavailable.code).toBe(3);
+      expect(stderrError(unavailable.stderr).error.code).toBe("INTERNAL_ERROR");
+      ensureDist();
     } finally {
-      // Keep the rebuilt dist for later tests; drop the backup snapshot.
-      rmSync(backup, { recursive: true, force: true });
+      if (!existsSync(distDir) && existsSync(backup)) renameSync(backup, distDir);
+      else rmSync(backup, { recursive: true, force: true });
     }
   }, 120_000);
+
+  test("limits compact JSONL search while retaining the exact text and citation", async () => {
+    const regular = await run(["search", "الإسلام"]);
+    const compact = await run(["search", "الإسلام", "--format", "compact-jsonl", "--limit", "1"]);
+    expect(compact.code).toBe(0);
+    expect(compact.lines).toHaveLength(2);
+    expect(compact.lines[0]).toMatchObject({ returned: 1, totalMatches: regular.lines[0]?.totalMatches });
+    const first = objectLine(regular.lines[1]);
+    expect(compact.lines[1]).toMatchObject({ text: first.text, citation: first.citation, url: first.url, location: first.location });
+    expect(compact.lines[1]?.locator).toBeUndefined();
+  });
 
   test("get-book includes toc from SDK-normalized indexes", async () => {
     const result = await run(["get-book", "147927"]);

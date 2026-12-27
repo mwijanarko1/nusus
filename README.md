@@ -163,7 +163,15 @@ nusus find-toc "الحديث الأول" --book-id 147927 --limit 10
 nusus get-author 44
 ```
 
-Default stdout is **JSONL** (one object per line, camelCase, every line has `type`). Use `--format text` for compact human lines. Diagnostics are JSON on **stderr** only. Unknown or command-inapplicable flags are rejected.
+Default stdout is **JSONL** (one object per line, camelCase, every line has `type`). Use `--format text` for compact human lines. For agent-facing search, `--format compact-jsonl` keeps full passage text, citations, and page references with less repeated metadata. `search --limit N` emits the first N hits on the requested upstream page and includes `returned` in the meta record.
+
+`search`, `get-pages`, and `get-context` return full text unless you pass `--max-chars N` (1-20000). The cap applies to each search hit, each page, or the combined context (which keeps the requested page). A cut passage has `truncation: { offset, originalLength }` (UTF-16 units; `--format text` shows `…`) and no `snippet`; URLs and citations are unchanged. It limits output only, not upstream requests.
+
+`get-pages` and `retrieve` normally print after every page has arrived, and one failed page fails the command. Pass `--stream` to print `meta` first (with `requested`), then each passage as it is ready, in completion order (use `location.internalPage` or `provenance.rank` to reorder). Successful passages are kept when others fail; stderr then carries one JSON error with a `failures` list, and the exit code is nonzero. A rate limit cancels the remaining pages.
+
+Offline `find-books`/`find-authors` also match a single `و` typed for `ؤو` (الأرنوط for الأرنؤوط) when nothing matches more closely.
+
+Diagnostics are JSON on **stderr** only. Unknown or command-inapplicable flags are rejected.
 
 | Record `type` | Commands |
 | --- | --- |

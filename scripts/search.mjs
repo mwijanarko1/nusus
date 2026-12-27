@@ -5,8 +5,6 @@
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createTurathClient } from "../dist/turath/index.js";
-import { NususError } from "../dist/errors.js";
 
 const DEFAULT_TIMEOUT = 15_000;
 const MAX_TIMEOUT = 600_000;
@@ -15,6 +13,7 @@ const MAX_RETRY = 10;
 const MAX_CONCURRENCY = 32;
 const MAX_FILTER_IDS = 50;
 const MAX_PAGE_SPAN = 20;
+const MAX_TEXT_CHARS = 20_000;
 const VERSION = createRequire(import.meta.url)(join(dirname(fileURLToPath(import.meta.url)), "../package.json")).version;
 
 const EXIT = {
@@ -45,18 +44,20 @@ const withRetryHint = (code, error) => {
   return `${message}. Retry after ${error.retryAfter} seconds`;
 };
 
+const toErrorInfo = (code, error) => ({
+  code,
+  message: withRetryHint(code, error),
+  ...(error?.status !== undefined && { status: error.status }),
+  ...(error?.url !== undefined && { url: error.url }),
+  ...(error?.retryAfter !== undefined && { retryAfter: error.retryAfter }),
+});
+
+const writeError = (error) => {
+  process.stderr.write(`${JSON.stringify({ ok: false, error })}\n`);
+};
+
 const fail = (code, error) => {
-  const payload = {
-    ok: false,
-    error: {
-      code,
-      message: withRetryHint(code, error),
-      ...(error?.status !== undefined && { status: error.status }),
-      ...(error?.url !== undefined && { url: error.url }),
-      ...(error?.retryAfter !== undefined && { retryAfter: error.retryAfter }),
-    },
-  };
-  process.stderr.write(`${JSON.stringify(payload)}\n`);
+  writeError(toErrorInfo(code, error));
   process.exit(EXIT[code] ?? 3);
 };
 
@@ -69,6 +70,15 @@ const flatten = (text) => String(text ?? "").replace(/\s+/g, " ").trim();
 const preview = (text, n = 160) => {
   const one = flatten(text);
   return one.length <= n ? one : `${one.slice(0, n)}…`;
+};
+
+// Text output has no truncation field, so a cut passage is marked with ellipses.
+const textColumn = ({ text, truncation }, compact) => {
+  const body = compact ? preview(text) : flatten(text);
+  if (!truncation) return body;
+  const head = truncation.offset > 0 ? "…" : "";
+  const cut = truncation.offset + text.length < truncation.originalLength;
+  return `${head}${body}${cut && !body.endsWith("…") ? "…" : ""}`;
 };
 
 const writeText = (record, { compact = false } = {}) => {
@@ -105,7 +115,7 @@ const writeText = (record, { compact = false } = {}) => {
       process.stdout.write(
         `passage\t${record.book?.id ?? "?"}\t${record.citation ?? ""}\t${record.url ?? ""}` +
           (record.alternateUrls?.shamela ? `\t${record.alternateUrls.shamela}` : "") +
-          `\t${compact ? preview(record.text) : flatten(record.text)}\n`,
+          `\t${textColumn(record, compact)}\n`,
       );
       break;
     case "toc-entry":
@@ -143,8 +153,23 @@ const toPassageRecord = (passage) => {
   if (passage.locator) record.locator = passage.locator;
   if (passage.provenance) record.provenance = passage.provenance;
   if (passage.segments) record.segments = passage.segments;
+  if (passage.truncation) record.truncation = passage.truncation;
   return record;
 };
+
+const toCompactSearchRecord = ({ book, author, location, text, headings, url, alternateUrls, citation, snippet, truncation }) => ({
+  type: "passage",
+  book,
+  author,
+  location,
+  text,
+  url,
+  alternateUrls,
+  citation,
+  ...(headings?.length && { headings }),
+  ...(snippet && !text.includes(snippet) && { snippet }),
+  ...(truncation && { truncation }),
+});
 
 const toBookRecord = (book) => {
   const record = {
@@ -254,6 +279,7 @@ const parseArgs = (argv) => {
   const flags = Object.create(null);
   const multi = Object.create(null);
   const multiKeys = new Set(["author-id", "category-id"]);
+  const booleanKeys = new Set(["stream"]);
 
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
@@ -282,10 +308,11 @@ const parseArgs = (argv) => {
     if (eq !== -1) {
       key = arg.slice(2, eq);
       value = arg.slice(eq + 1);
+      if (booleanKeys.has(key)) usage(`--${key} takes no value`);
     } else {
       key = arg.slice(2);
       const next = argv[i + 1];
-      if (next !== undefined && !next.startsWith("-")) {
+      if (!booleanKeys.has(key) && next !== undefined && !next.startsWith("-")) {
         value = next;
         i += 1;
       } else {
@@ -331,6 +358,42 @@ const parseLiveScope = (flags, multi) => {
   return scope;
 };
 
+// --- output budget and streaming ---
+
+const parseMaxChars = (flags) =>
+  parseIntFlag(flags["max-chars"], "max-chars", { min: 1, max: MAX_TEXT_CHARS });
+
+const bounder = async (maxChars) => {
+  if (maxChars === undefined) return (passage) => passage;
+  const { boundPassage } = await import("../dist/turath/excerpt.js");
+  return (passage) => boundPassage(passage, maxChars);
+};
+
+/**
+ * Emits each passage as soon as its pages resolve (completion order). A failed load does not discard
+ * the others: after all settle, stderr gets one error line listing every failure and the exit code is
+ * nonzero. A rate limit cancels the remaining loads.
+ */
+const streamPassages = async (loads, controller, emitPassage) => {
+  const failures = [];
+  await Promise.all(loads.map(async ({ load, ...where }) => {
+    try {
+      emitPassage(await load());
+    } catch (error) {
+      const code = Object.hasOwn(EXIT, error?.code) ? error.code : "INTERNAL_ERROR";
+      if (code === "RATE_LIMITED") controller.abort(error);
+      failures.push({ ...where, ...toErrorInfo(code, error) });
+    }
+  }));
+  if (!failures.length) return;
+  failures.sort((a, b) => (a.rank ?? a.page) - (b.rank ?? b.page));
+  const primary = failures.find((failure) => failure.code === "RATE_LIMITED") ?? failures[0];
+  const { rank: _rank, page: _page, bookId: _bookId, ...error } = primary;
+  writeError({ ...error, failed: failures.length, requested: loads.length, failures });
+  // exitCode, not exit(): passages already written must reach a slow pipe.
+  process.exitCode = EXIT[primary.code];
+};
+
 // --- command table ---
 
 const GLOBAL_FLAGS = [
@@ -345,6 +408,7 @@ const GLOBAL_FLAGS = [
 
 const COMMANDS = {
   "find-books": {
+    offline: true,
     help: `nusus find-books [query] [--limit N] [--author-id <id>]... [--category-id <id>]...
   Offline catalog book search.
   Query optional only when --author-id and/or --category-id is set.
@@ -378,6 +442,7 @@ const COMMANDS = {
     },
   },
   "find-authors": {
+    offline: true,
     help: `nusus find-authors <query> [--limit N]
   Offline catalog author search.
   --limit          default 20, max 100`,
@@ -397,6 +462,7 @@ const COMMANDS = {
     },
   },
   "list-categories": {
+    offline: true,
     help: `nusus list-categories
   Offline category list.`,
     flags: [...GLOBAL_FLAGS],
@@ -406,6 +472,7 @@ const COMMANDS = {
     },
   },
   catalog: {
+    offline: true,
     help: `nusus catalog
   Offline catalog metadata.`,
     flags: [...GLOBAL_FLAGS],
@@ -416,16 +483,23 @@ const COMMANDS = {
   },
   search: {
     help: `nusus search <query> [--book-id ID] [--author-id ID] [--category-id ID]
-                 [--page N] [--sort relevance|page]
+                 [--page N] [--sort relevance|page] [--limit N] [--max-chars N]
+                 [--format compact-jsonl]
   Live Turath search (JSONL meta + passages).
   --page           default 1
   --sort           relevance (default) | page
+  --limit          emit the first N hits on this page (max 100)
+  --max-chars      cap each hit's text around the match (max 20000; default: full text)
+  compact-jsonl    full passage text and citation fields with less repeated metadata
   At most one ID per filter; filters may be combined.`,
-    flags: [...GLOBAL_FLAGS, "book-id", "author-id", "category-id", "page", "sort"],
+    flags: [...GLOBAL_FLAGS, "book-id", "author-id", "category-id", "page", "sort", "limit", "max-chars"],
     run: async ({ turath, format, positionals, flags, multi }) => {
       const query = takeQuery(positionals);
       const scope = parseLiveScope(flags, multi);
       const page = parseIntFlag(flags.page, "page", { def: 1, min: 1 });
+      const limit = parseIntFlag(flags.limit, "limit", { min: 1, max: 100 });
+      const maxChars = parseMaxChars(flags);
+      const bound = await bounder(maxChars);
       const sortRaw = optionalFlag(flags, "sort") ?? "relevance";
       if (sortRaw !== "relevance" && sortRaw !== "page") usage("--sort must be relevance or page");
       const result = await turath.search(query, {
@@ -433,30 +507,36 @@ const COMMANDS = {
         page,
         ...(sortRaw === "page" && { sort: "page" }),
       });
+      const items = limit === undefined ? result.items : result.items.slice(0, limit);
       emit(format, {
         type: "meta",
         command: "search",
         query,
         totalMatches: result.totalMatches,
         page: result.page,
+        ...(limit !== undefined && { returned: items.length }),
+        ...(maxChars !== undefined && { maxChars }),
         ...(result.effectiveQuery && { effectiveQuery: result.effectiveQuery }),
         sort: sortRaw,
         ...(scope.bookIds && { bookIds: scope.bookIds }),
         ...(scope.authorIds && { authorIds: scope.authorIds }),
         ...(scope.categoryIds && { categoryIds: scope.categoryIds }),
       });
-      for (const item of result.items) emit(format, toPassageRecord(item), { compact: true });
+      const toRecord = format === "compact-jsonl" ? toCompactSearchRecord : toPassageRecord;
+      for (const item of items) emit(format, toRecord(bound(item)), { compact: true });
     },
   },
   retrieve: {
     help: `nusus retrieve <query> [--book-id ID] [--author-id ID] [--category-id ID]
                    [--max-passages N] [--max-chars N]
-                   [--pages-before N] [--pages-after N]
+                   [--pages-before N] [--pages-after N] [--stream]
   Live retrieve with citations/locators.
   --max-passages   default 5, max 20
   --max-chars      default 2000, max 20000
   --pages-before   default 0, max 2
   --pages-after    default 0, max 2
+  --stream         emit meta after the search, then each passage as it is ready (completion
+                   order; provenance.rank gives search order). Keeps successes if a page fails.
   At most one ID per filter; filters may be combined.`,
     flags: [
       ...GLOBAL_FLAGS,
@@ -467,6 +547,7 @@ const COMMANDS = {
       "max-chars",
       "pages-before",
       "pages-after",
+      "stream",
     ],
     run: async ({ turath, format, positionals, flags, multi }) => {
       const query = takeQuery(positionals);
@@ -475,13 +556,18 @@ const COMMANDS = {
       const maxChars = parseIntFlag(flags["max-chars"], "max-chars", { def: 2000, min: 1, max: 20_000 });
       const pagesBefore = parseIntFlag(flags["pages-before"], "pages-before", { def: 0, min: 0, max: 2 });
       const pagesAfter = parseIntFlag(flags["pages-after"], "pages-after", { def: 0, min: 0, max: 2 });
-      const result = await turath.retrieve(query, {
+      const controller = new AbortController();
+      const options = {
         maxPassages,
         maxCharsPerPassage: maxChars,
         pagesBefore,
         pagesAfter,
         ...(Object.keys(scope).length && { scope }),
-      });
+        ...(flags.stream && { signal: controller.signal }),
+      };
+      const result = flags.stream
+        ? await turath.planRetrieve(query, options)
+        : await turath.retrieve(query, options);
       emit(format, {
         type: "meta",
         command: "retrieve",
@@ -495,8 +581,11 @@ const COMMANDS = {
         ...(scope.bookIds && { bookIds: scope.bookIds }),
         ...(scope.authorIds && { authorIds: scope.authorIds }),
         ...(scope.categoryIds && { categoryIds: scope.categoryIds }),
+        ...(flags.stream && { stream: true, requested: result.hydrations.length }),
       });
-      for (const passage of result.passages) emit(format, toPassageRecord(passage));
+      const emitPassage = (passage) => emit(format, toPassageRecord(passage));
+      if (flags.stream) await streamPassages(result.hydrations, controller, emitPassage);
+      else result.passages.forEach(emitPassage);
     },
   },
   "get-page": {
@@ -514,20 +603,22 @@ const COMMANDS = {
   },
   "get-context": {
     help: `nusus get-context --book-id <id> --page-id <id>
-                  [--pages-before N] [--pages-after N]
+                  [--pages-before N] [--pages-after N] [--max-chars N]
   Fetch page plus surrounding pages.
   --pages-before   default 1, max 3
   --pages-after    default 1, max 3
+  --max-chars      cap the combined text, keeping the requested page (max 20000; default: full)
   page-id is Turath internal page, not printed page.`,
-    flags: [...GLOBAL_FLAGS, "book-id", "page-id", "pages-before", "pages-after"],
+    flags: [...GLOBAL_FLAGS, "book-id", "page-id", "pages-before", "pages-after", "max-chars"],
     run: async ({ turath, format, positionals, flags }) => {
       if (positionals.length) usage("get-context takes --book-id and --page-id flags only");
       const bookId = parsePositiveId(requireFlag(flags, "book-id"), "book-id");
       const pageId = parsePositiveId(requireFlag(flags, "page-id"), "page-id");
       const pagesBefore = parseIntFlag(flags["pages-before"], "pages-before", { def: 1, min: 0, max: 3 });
       const pagesAfter = parseIntFlag(flags["pages-after"], "pages-after", { def: 1, min: 0, max: 3 });
+      const bound = await bounder(parseMaxChars(flags));
       const ctx = await turath.getContextByPage(bookId, pageId, { pagesBefore, pagesAfter });
-      emit(format, toPassageRecord(ctx));
+      emit(format, toPassageRecord(bound(ctx)));
     },
   },
   "get-book": {
@@ -551,11 +642,14 @@ const COMMANDS = {
     },
   },
   "get-pages": {
-    help: `nusus get-pages --book-id <id> --from <n> --to <m>
+    help: `nusus get-pages --book-id <id> --from <n> --to <m> [--max-chars N] [--stream]
   Fetch a contiguous internal page range (max span ${MAX_PAGE_SPAN}).
   Emits meta then one passage per page.
+  --max-chars      cap each page's text (max 20000; default: full text). Pages are still fetched.
+  --stream         emit meta at once, then each page as it arrives (completion order; see
+                   location.internalPage). Keeps successes if a page fails, then exits nonzero.
   page numbers are Turath internal pages, not printed pages.`,
-    flags: [...GLOBAL_FLAGS, "book-id", "from", "to"],
+    flags: [...GLOBAL_FLAGS, "book-id", "from", "to", "max-chars", "stream"],
     run: async ({ turath, format, positionals, flags }) => {
       if (positionals.length) usage("get-pages takes --book-id, --from, and --to flags only");
       const bookId = parsePositiveId(requireFlag(flags, "book-id"), "book-id");
@@ -564,16 +658,32 @@ const COMMANDS = {
       if (to - from + 1 > MAX_PAGE_SPAN) {
         usage(`page span must be at most ${MAX_PAGE_SPAN} (got ${to - from + 1})`);
       }
-      const pages = await turath.getPages(bookId, { from, to });
-      emit(format, {
+      const maxChars = parseMaxChars(flags);
+      const bound = await bounder(maxChars);
+      const emitPage = (page) => emit(format, toPassageRecord(bound(page)));
+      const meta = (extra) => emit(format, {
         type: "meta",
         command: "get-pages",
         bookId,
         from,
         to,
-        returned: pages.length,
+        ...(maxChars !== undefined && { maxChars }),
+        ...extra,
       });
-      for (const page of pages) emit(format, toPassageRecord(page));
+      if (!flags.stream) {
+        const pages = await turath.getPages(bookId, { from, to });
+        meta({ returned: pages.length });
+        pages.forEach(emitPage);
+        return;
+      }
+      if (from === undefined || to === undefined) usage("get-pages requires --from and --to");
+      const controller = new AbortController();
+      meta({ stream: true, requested: to - from + 1 });
+      const loads = Array.from({ length: to - from + 1 }, (_, index) => ({
+        page: from + index,
+        load: () => turath.getPage(bookId, from + index, { signal: controller.signal }),
+      }));
+      await streamPassages(loads, controller, emitPage);
     },
   },
   "find-toc": {
@@ -632,8 +742,8 @@ Commands:
   get-author <author-id>   Author metadata
 
 Global options:
-  --format jsonl|text      Output format (default: jsonl)
-                           text: 160-char search previews; retrieve honors --max-chars; page and context text is complete
+  --format jsonl|text      Output format (default: jsonl; search also accepts compact-jsonl)
+                           text: 160-char search previews; retrieve honors --max-chars; page and context text is complete unless --max-chars is set
   --timeout <ms>           Per-attempt request timeout (default: ${DEFAULT_TIMEOUT}, 0 = no timeout, max ${MAX_TIMEOUT})
   --retry <n>              Retries after a RATE_LIMITED response (default: 0, max ${MAX_RETRY})
   --retry-delay <ms>       Minimum wait before a retry; backoff base without Retry-After (default: 1000, max ${MAX_TIMEOUT})
@@ -661,13 +771,6 @@ const printHelp = (command) => {
   } else {
     process.stdout.write(GLOBAL_HELP);
   }
-};
-
-const createClient = (options) => {
-  // Test-only override used by CLI subprocess tests. Not a supported public config surface.
-  const baseUrl = process.env.NUSUS_TURATH_BASE_URL;
-  if (baseUrl) options.baseUrl = baseUrl;
-  return createTurathClient(options);
 };
 
 const run = async () => {
@@ -715,7 +818,8 @@ const run = async () => {
   const { flags: cmdFlags, multi: cmdMulti } = takeAllowed(flags, multi, spec.flags);
 
   const formatRaw = optionalFlag(cmdFlags, "format") ?? "jsonl";
-  if (formatRaw !== "jsonl" && formatRaw !== "text") usage("--format must be jsonl or text");
+  const formats = command === "search" ? ["jsonl", "text", "compact-jsonl"] : ["jsonl", "text"];
+  if (!formats.includes(formatRaw)) usage(`--format must be ${formats.join(" or ")}`);
   delete cmdFlags.format;
 
   const timeout = parseIntFlag(cmdFlags.timeout, "timeout", {
@@ -738,9 +842,16 @@ const run = async () => {
     delete cmdFlags[flag];
   }
 
-  const turath = createClient({ timeout, ...policy });
-
+  // Live commands skip the offline catalog, which is most of the SDK's load time.
+  const loadClient = spec.offline
+    ? import("../dist/turath/index.js").then((sdk) => sdk.createTurathClient)
+    : import("../dist/turath/live.js").then((sdk) => sdk.createLiveClient);
+  const loadSdk = Promise.all([loadClient, import("../dist/errors.js")]);
+  const [createClient, { NususError }] = await loadSdk.catch((error) => fail("INTERNAL_ERROR", error));
   try {
+    // Test-only override used by CLI subprocess tests.
+    const baseUrl = process.env.NUSUS_TURATH_BASE_URL;
+    const turath = createClient({ timeout, ...policy, ...(baseUrl && { baseUrl }) });
     await spec.run({
       turath,
       format: formatRaw,
